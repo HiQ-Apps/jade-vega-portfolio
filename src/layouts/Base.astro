@@ -1,0 +1,395 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import ContactPopover from '../components/ContactPopover.astro';
+import '../styles/global.css';
+import { site } from '../data/site';
+import ogImage from '../assets/posters/home.jpg';
+
+interface Props {
+	title?: string;
+	description?: string;
+	/** Set to false on pages that fill the screen, such as the home hero. */
+	footer?: boolean;
+	/** Set to false on pages that carry their own navigation, such as the home directory. */
+	header?: boolean;
+}
+
+const { title, description = site.description, footer = true, header = true } = Astro.props;
+const pageTitle = title ? `${title} | ${site.name}` : `${site.name} | ${site.role}`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+
+const current = (href: string) => (path === href ? 'page' : undefined);
+const inWork = path.startsWith('/work');
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="canonical" href={canonical} />
+		<link rel="sitemap" href="/sitemap-index.xml" />
+		<title>{pageTitle}</title>
+		<meta name="description" content={description} />
+		<meta name="theme-color" content="#ffffff" />
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content={pageTitle} />
+		<meta property="og:description" content={description} />
+		<meta property="og:url" content={canonical} />
+		<meta property="og:image" content={new URL(ogImage.src, Astro.site)} />
+		<ClientRouter />
+	</head>
+	<body class:list={{ 'has-header': header }}>
+		<a class="skip" href="#main">Skip to content</a>
+
+		{
+			header && (
+				<header class="site-header">
+					{/* The divider: the home page's underline travels here and becomes this line. */}
+					<span class="header-rule" aria-hidden="true" />
+					<a class="wordmark" href="/" style="view-transition-name: wordmark">
+						Jade Vega
+					</a>
+
+					{/* Phones and tablets only: opens the directory as a panel under the bar. */}
+					<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-menu">
+						<span class="visually-hidden">Menu</span>
+						<span class="bars" aria-hidden="true">
+							<span />
+							<span />
+							<span />
+						</span>
+					</button>
+
+					{/* The same directory as the home page: a row of links on desktop, a menu on phones. */}
+					<nav class="directory" id="site-menu" aria-label="Main">
+						<ul>
+							<li>
+								<a href="/work" aria-current={inWork ? 'page' : undefined}>
+									<span class="arrow" aria-hidden="true" />
+									<span data-shift="work">work</span>
+								</a>
+							</li>
+							<li>
+								<a href="/about" aria-current={current('/about')}>
+									<span class="arrow" aria-hidden="true" />
+									<span data-shift="about">about</span>
+								</a>
+							</li>
+							<li>
+								<button type="button" popovertarget="contact">
+									<span class="arrow" aria-hidden="true" />
+									<span data-shift="contact">contact</span>
+								</button>
+							</li>
+						</ul>
+					</nav>
+
+					<noscript>
+						{/* Without JavaScript the button cannot open anything, so the links sit in the bar. */}
+						<style is:inline>
+							@media (max-width: 55.99rem) {
+								.site-header .menu-toggle { display: none; }
+								.site-header .directory { position: static; visibility: visible; opacity: 1; transform: none; padding: 0; border: 0; }
+								.site-header .directory > ul { display: flex; gap: 1rem; }
+								.site-header .directory :is(a, button) { font-size: 1.125rem; padding: 0.35rem 0; }
+							}
+						</style>
+					</noscript>
+				</header>
+			)
+		}
+
+		<div class="frame">
+			<main id="main">
+				<slot />
+			</main>
+
+			{
+				footer && (
+					<footer class="site-footer">
+						<div class="wrap">
+							<a href={`mailto:${site.email}`}>{site.email}</a>
+							<a href={site.instagram.url} rel="me noopener">
+								{site.instagram.handle}
+							</a>
+							<span>© {new Date().getFullYear()} Jade Vega</span>
+						</div>
+					</footer>
+				)
+			}
+		</div>
+
+		<ContactPopover />
+	</body>
+</html>
+
+<script>
+	import '../scripts/motion';
+
+	// The hamburger menu on phones and tablets.
+	document.addEventListener('astro:page-load', () => {
+		const header = document.querySelector<HTMLElement>('.site-header');
+		const toggle = header?.querySelector<HTMLButtonElement>('.menu-toggle');
+		if (!header || !toggle) return;
+
+		const label = toggle.querySelector('.visually-hidden')!;
+		const setOpen = (open: boolean) => {
+			header.toggleAttribute('data-open', open);
+			toggle.setAttribute('aria-expanded', String(open));
+			label.textContent = open ? 'Close menu' : 'Menu';
+		};
+
+		toggle.addEventListener('click', () => setOpen(!header.hasAttribute('data-open')));
+		// Choosing a link closes it, including links to the page you are already on.
+		header.querySelector('.directory')!.addEventListener('click', (event) => {
+			if ((event.target as Element).closest('a')) setOpen(false);
+		});
+
+		// Listeners on the document go away when the client router leaves this page.
+		const leaving = new AbortController();
+		document.addEventListener('astro:before-swap', () => leaving.abort(), { once: true });
+		document.addEventListener(
+			'keydown',
+			(event) => {
+				if (event.key !== 'Escape' || !header.hasAttribute('data-open')) return;
+				setOpen(false);
+				toggle.focus();
+			},
+			{ signal: leaving.signal },
+		);
+		document.addEventListener(
+			'click',
+			(event) => {
+				if (!header.contains(event.target as Node)) setOpen(false);
+			},
+			{ signal: leaving.signal },
+		);
+	});
+</script>
+
+<style>
+	.skip {
+		position: absolute;
+		left: 1rem;
+		top: -4rem;
+		z-index: 30;
+		padding: 0.5rem 0.9rem;
+		background: var(--accent);
+		color: var(--bg);
+		text-decoration: none;
+	}
+	.skip:focus {
+		top: 1rem;
+	}
+
+	.frame {
+		min-height: 100svh;
+		display: flex;
+		flex-direction: column;
+	}
+	main {
+		flex: 1;
+	}
+
+	/* A bar across the top of every page but home: the name on the left, links on the right. */
+	.site-header {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		height: var(--header-h);
+		/* Lines up with .wrap, which stops growing at 82rem. */
+		padding-inline: max(var(--gutter), calc((100% - 82rem) / 2 + var(--gutter)));
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		background: var(--bg);
+		view-transition-name: site-header;
+	}
+	/* Along the bottom of the bar. */
+	.header-rule {
+		view-transition-name: nav-rule;
+		position: absolute;
+		inset: auto 0 0;
+		height: 1px;
+		background: var(--rule);
+	}
+	.has-header .frame {
+		min-height: calc(100svh - var(--header-h));
+	}
+
+	.wordmark {
+		font-family: var(--display);
+		font-size: clamp(1.25rem, 5.2vw, 1.75rem);
+		white-space: nowrap;
+		/* Same spacing and line height as .name on the home page: the page transition swaps one
+		   for the other, and any difference in proportions shows as the name changing size. */
+		letter-spacing: 0.02em;
+		line-height: 0.9;
+		color: var(--accent);
+		text-decoration: none;
+	}
+	/* Stays pink on hover; an underline marks it instead, echoing the home page. */
+	.wordmark:hover {
+		color: var(--accent);
+		text-decoration: underline;
+		text-decoration-thickness: 2px;
+		text-underline-offset: 0.3em;
+	}
+
+	.directory {
+		font-family: var(--display);
+		line-height: 1;
+		letter-spacing: 0.06em;
+	}
+	.directory ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.directory button {
+		border: 0;
+		background: none;
+		font-family: inherit;
+		line-height: inherit;
+		letter-spacing: inherit;
+		cursor: pointer;
+	}
+	.directory :is(a, button) {
+		display: inline-flex;
+		align-items: center;
+		padding: 0.5rem 0;
+		font-size: 1.75rem;
+		color: var(--strong);
+		text-decoration: none;
+	}
+	.directory :is(a, button):hover,
+	.directory a[aria-current='page'],
+	:global(body:has(#contact:popover-open)) .directory button {
+		color: var(--accent);
+	}
+
+	.arrow {
+		display: none;
+	}
+
+	/* Three bars that cross into an X while the menu is open. */
+	.menu-toggle {
+		display: grid;
+		place-items: center;
+		width: 2.75rem;
+		height: 2.75rem;
+		margin-right: -0.6rem;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--strong);
+		cursor: pointer;
+	}
+	.bars {
+		display: grid;
+		gap: 0.3125rem;
+		width: 1.5rem;
+	}
+	.bars span {
+		height: 2px;
+		background: currentColor;
+		transition:
+			transform 0.25s ease,
+			opacity 0.15s ease;
+	}
+	.site-header[data-open] .bars span:nth-child(1) {
+		transform: translateY(0.4375rem) rotate(45deg);
+	}
+	.site-header[data-open] .bars span:nth-child(2) {
+		opacity: 0;
+	}
+	.site-header[data-open] .bars span:nth-child(3) {
+		transform: translateY(-0.4375rem) rotate(-45deg);
+	}
+
+	/* Below desktop the directory is a solid panel that drops down from the bar. */
+	@media (max-width: 55.99rem) {
+		.directory {
+			position: absolute;
+			inset: 100% 0 auto;
+			padding: 0.75rem var(--gutter) 1.5rem;
+			background: var(--bg);
+			border-bottom: 1px solid var(--rule);
+			visibility: hidden;
+			opacity: 0;
+			transform: translateY(-0.5rem);
+			transition:
+				opacity 0.2s ease,
+				transform 0.2s ease,
+				visibility 0s 0.2s;
+		}
+		.site-header[data-open] .directory {
+			visibility: visible;
+			opacity: 1;
+			transform: none;
+			transition:
+				opacity 0.2s ease,
+				transform 0.2s ease;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.bars span,
+		.directory,
+		.site-header[data-open] .directory {
+			transition: none;
+		}
+	}
+
+	/* Desktop: there is room for the links themselves, so no menu button. */
+	@media (min-width: 56rem) {
+		.menu-toggle {
+			display: none;
+		}
+		.directory ul {
+			display: flex;
+			gap: 1.5rem;
+		}
+		.directory :is(a, button) {
+			font-size: 1.5rem;
+		}
+		/* The play triangle from the home page's tape readout marks the page you are on. */
+		.arrow {
+			display: block;
+			margin-right: 0.5rem;
+			border-left: 0.5rem solid currentColor;
+			border-block: 0.33rem solid transparent;
+			opacity: 0;
+		}
+		.directory a[aria-current='page'] .arrow {
+			opacity: 1;
+			view-transition-name: play-arrow;
+		}
+	}
+
+	.site-footer {
+		border-top: 1px solid var(--rule);
+		font-size: 0.875rem;
+		color: var(--muted);
+	}
+	.site-footer .wrap {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 2rem;
+		padding-block: 1.75rem 2.25rem;
+	}
+	.site-footer span {
+		margin-left: auto;
+	}
+	.site-footer a {
+		color: var(--fg);
+		text-decoration: none;
+	}
+	.site-footer a:hover {
+		color: var(--strong);
+		text-decoration: underline;
+	}
+</style>

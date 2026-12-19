@@ -1,0 +1,301 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import portrait from '../assets/about-portrait.png';
+import { bio, cv } from '../data/cv';
+
+// The CV is split over a few short panels so each one fits on the screen beside the portrait.
+const groups = [
+	{ name: 'exhibitions', headings: ['Solo exhibitions', 'Group exhibitions', 'Special projects'] },
+	{ name: 'curatorial', headings: ['Curatorial'] },
+	{ name: 'education', headings: ['Education', 'Awards'] },
+].map((g) => ({ ...g, sections: cv.filter((s) => g.headings.includes(s.heading)) }));
+
+// Anything added to cv.ts needs a home here, or it would silently go missing.
+const placed = groups.flatMap((g) => g.headings);
+const missing = cv.filter((s) => !placed.includes(s.heading)).map((s) => s.heading);
+if (missing.length) throw new Error(`Add to a panel in about.astro: ${missing.join(', ')}`);
+
+const tabs = ['bio', ...groups.map((g) => g.name)];
+---
+
+<Base title="about" footer={false}>
+	<h1 class="visually-hidden">about</h1>
+	<div class="about">
+		<div class="split">
+			<div class="photo">
+				<Image
+					class="portrait"
+					src={portrait}
+					alt="Jade Vega standing in a gallery, with prints hung on the walls behind her"
+					widths={[480, 800, 1200, 1600]}
+					sizes="(min-width: 44rem) 42vw, 100vw"
+					loading="eager"
+				/>
+			</div>
+
+			<div class="text" data-about>
+				<div class="tabs" role="tablist" aria-label="About Jade">
+					{
+						tabs.map((name, i) => (
+							<button
+								type="button"
+								role="tab"
+								id={`tab-${name}`}
+								aria-controls={`panel-${name}`}
+								aria-selected={i === 0 ? 'true' : 'false'}
+								tabindex={i === 0 ? 0 : -1}
+							>
+								{name}
+							</button>
+						))
+					}
+				</div>
+
+				<div class="bio" role="tabpanel" id="panel-bio" aria-labelledby="tab-bio">
+					{bio.map((p) => <p>{p}</p>)}
+				</div>
+
+				{
+					groups.map((g) => (
+						<div role="tabpanel" id={`panel-${g.name}`} aria-labelledby={`tab-${g.name}`} hidden>
+							{g.sections.map((section) => (
+								<section>
+									{/* A heading that only repeats the tab is left for screen readers. */}
+									<h2 class:list={{ 'visually-hidden': section.heading.toLowerCase() === g.name }}>
+										{section.heading}
+									</h2>
+									<ul>
+										{section.entries.map((e) => (
+											<li class:list={{ row: e.title && !e.detail }}>
+												<span class="year">{e.year}</span>
+												<div>
+													{e.title && <span class="title">{e.title}</span>}
+													<span>{e.text}</span>
+													{e.detail && (
+														<details class="detail">
+															<summary>{e.detailLabel}</summary>
+															<p>{e.detail}</p>
+														</details>
+													)}
+												</div>
+											</li>
+										))}
+									</ul>
+								</section>
+							))}
+						</div>
+					))
+				}
+				<noscript>
+					<style is:inline>
+						[data-about] [role='tabpanel'][hidden] { display: block; margin-top: 2rem; }
+						[data-about] [role='tablist'] { display: none; }
+					</style>
+				</noscript>
+			</div>
+		</div>
+	</div>
+</Base>
+
+<script>
+	document.addEventListener('astro:page-load', () => {
+		const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-about] [role="tab"]')];
+
+		const open = (chosen: HTMLButtonElement) =>
+			tabs.forEach((tab) => {
+				const on = tab === chosen;
+				tab.setAttribute('aria-selected', String(on));
+				tab.tabIndex = on ? 0 : -1;
+				document.getElementById(tab.getAttribute('aria-controls')!)!.hidden = !on;
+			});
+
+		tabs.forEach((tab, i) => {
+			tab.addEventListener('click', () => open(tab));
+			tab.addEventListener('keydown', (event) => {
+				const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+				if (!step) return;
+				const next = tabs[(i + step + tabs.length) % tabs.length];
+				open(next);
+				next.focus();
+			});
+		});
+	});
+</script>
+
+<style>
+	/*
+	 * The layout responds to the width of this block rather than the window.
+	 */
+	.about {
+		container-type: inline-size;
+	}
+	/* Narrow: the portrait runs edge to edge on top, with the text below it. */
+	.portrait {
+		width: 100%;
+		height: min(110cqi, 52svh);
+		object-fit: cover;
+		object-position: 50% 30%;
+	}
+	.text {
+		padding: 1.5rem var(--gutter) 3rem;
+	}
+
+	.tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1.5rem;
+		margin-bottom: 1.25rem;
+	}
+	.tabs button {
+		padding: 0.4rem 0;
+		border: 0;
+		background: none;
+		font-family: var(--display);
+		font-size: 1.5rem;
+		line-height: 1;
+		letter-spacing: 0.06em;
+		color: var(--strong);
+		cursor: pointer;
+	}
+	.tabs button:hover,
+	.tabs button[aria-selected='true'] {
+		color: var(--accent);
+	}
+
+	[role='tabpanel'] {
+		max-width: 46rem;
+		font-size: 1rem;
+		line-height: 1.65;
+	}
+	.bio p {
+		margin-bottom: 1em;
+	}
+	.bio p:last-child {
+		margin-bottom: 0;
+	}
+
+	section + section {
+		margin-top: 1.5rem;
+	}
+	h2 {
+		font-size: 1.25rem;
+		margin-bottom: 0.4rem;
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	li {
+		display: grid;
+		grid-template-columns: 6rem minmax(0, 1fr);
+		gap: 1rem;
+		padding: 0.35rem 0;
+	}
+	.year {
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
+	}
+	.title {
+		display: block;
+		font-weight: 700;
+		color: var(--strong);
+	}
+	/* The long lists of exhibiting artists stay folded until asked for. */
+	.detail {
+		margin-top: 0.25rem;
+		font-size: 0.9375rem;
+		color: var(--muted);
+	}
+	.detail summary {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.25rem 0;
+		color: var(--accent);
+		cursor: pointer;
+		list-style: none;
+	}
+	.detail summary::-webkit-details-marker {
+		display: none;
+	}
+	.detail summary::after {
+		content: '+';
+		font-weight: 700;
+	}
+	.detail[open] summary::after {
+		content: '\2212';
+	}
+	.detail summary:hover {
+		color: var(--strong);
+	}
+	.detail p {
+		margin: 0.25rem 0 0;
+	}
+
+	/* Very narrow: the year sits above its entry instead of beside it. */
+	@container (max-width: 24rem) {
+		li {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.1rem;
+		}
+	}
+
+	/*
+	 * Wide: the portrait fills the left side from the bar to the bottom of the screen,
+	 * uncropped where there is room, and the text beside it fits in the same height.
+	 */
+	@container (min-width: 44rem) {
+		.split {
+			display: grid;
+			grid-template-columns: min(40cqi, (100svh - var(--header-h)) * 0.75) minmax(0, 1fr);
+			align-items: start;
+		}
+		.photo {
+			position: sticky;
+			top: var(--header-h);
+			height: calc(100svh - var(--header-h));
+		}
+		.portrait {
+			height: 100%;
+		}
+		.text {
+			padding: clamp(1.25rem, 5svh, 3.5rem) clamp(1.75rem, 5cqi, 5rem);
+		}
+	}
+	/* Tablets: keeps the four names on one row. */
+	@container (min-width: 44rem) and (max-width: 67.99rem) {
+		.tabs {
+			column-gap: 1rem;
+		}
+		.tabs button {
+			font-size: 1.25rem;
+		}
+	}
+	/* With room, an exhibition takes a single line: year, title, place. */
+	@container (min-width: 68rem) {
+		.row {
+			grid-template-columns: 3.5rem minmax(0, 1fr);
+			font-size: 0.9375rem;
+		}
+		.row > div {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+			gap: 1.25rem;
+		}
+	}
+	/* Short laptop screens. */
+	@media (min-width: 44rem) and (max-height: 48rem) {
+		[role='tabpanel'] {
+			font-size: 0.9375rem;
+			line-height: 1.55;
+		}
+		li {
+			padding-block: 0.2rem;
+		}
+		section + section {
+			margin-top: 1rem;
+		}
+	}
+</style>

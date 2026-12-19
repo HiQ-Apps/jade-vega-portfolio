@@ -1,0 +1,298 @@
+---
+import Base from '../layouts/Base.astro';
+import poster from '../assets/posters/home.jpg';
+// Pixel terminal face for the tape readout only, so it loads on this page alone.
+import '@fontsource/vt323/latin-400.css';
+---
+
+<Base header={false} footer={false}>
+	<section class="hero">
+		<video autoplay muted loop playsinline poster={poster.src} aria-hidden="true" tabindex="-1">
+			<source src="/video/home.mp4" type="video/mp4" />
+		</video>
+
+		<!-- Camcorder-style readout; the counter follows the video's real playback time. -->
+		<div class="osd" aria-hidden="true">
+			<!-- The triangle becomes the arrow beside the current link on the other pages. -->
+			<span class="play">play<span class="play-arrow"></span></span>
+			<span class="counter" data-counter>0:00:00</span>
+		</div>
+
+		<h1>
+			<span class="title">
+				<span class="name">Jade Vega</span>
+				<!-- This underline becomes the navigation's divider line on the other pages. -->
+				<span class="rule" aria-hidden="true"></span>
+			</span><span class="visually-hidden">, </span>
+			<span class="role">visual artist</span>
+		</h1>
+
+		<!-- The home page has no navbar: this directory is its navigation. -->
+		<nav class="directory" aria-label="Main">
+			<ul>
+				<li><a href="/work"><span data-shift="work">work</span></a></li>
+				<li><a href="/about"><span data-shift="about">about</span></a></li>
+				<li><button type="button" popovertarget="contact"><span data-shift="contact">contact</span></button></li>
+			</ul>
+		</nav>
+	</section>
+	<noscript>
+		<style is:inline>
+			.hero .osd,
+			.hero .name,
+			.hero .rule,
+			.hero .role,
+			.hero .directory {
+				visibility: visible !important;
+			}
+		</style>
+	</noscript>
+</Base>
+
+<script>
+	document.addEventListener('astro:page-load', () => {
+		const video = document.querySelector<HTMLVideoElement>('.hero video');
+		const counter = document.querySelector<HTMLElement>('[data-counter]');
+		if (!video || !counter) return;
+
+		const pad = (n: number) => String(n).padStart(2, '0');
+		video.addEventListener('timeupdate', () => {
+			const t = Math.floor(video.currentTime);
+			counter.textContent = `${Math.floor(t / 3600)}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}`;
+		});
+	});
+</script>
+
+<style>
+	.hero {
+		position: relative;
+		background: #000;
+		height: 100svh;
+		min-height: 34rem;
+		overflow: hidden;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: end;
+		gap: clamp(1.5rem, 5vh, 3rem);
+		padding: 4.5rem var(--gutter) clamp(2rem, 7vh, 4.5rem);
+	}
+
+	video {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		max-width: none;
+		object-fit: cover;
+	}
+
+	/* The global focus colour is tuned for white pages; over the video it needs to be light. */
+	.hero :focus-visible {
+		outline-color: #dfe866;
+	}
+
+	/* Darkened corners, like an old lens. */
+	.hero::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: radial-gradient(ellipse at center, transparent 50%, rgb(0 0 0 / 0.6) 100%);
+		pointer-events: none;
+	}
+
+	/* Film grain: a noise texture that jumps between a few positions. */
+	.hero::after {
+		content: '';
+		position: absolute;
+		inset: -50%;
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+		opacity: 0.22;
+		mix-blend-mode: overlay;
+		pointer-events: none;
+		animation: grain 0.9s steps(1) infinite;
+	}
+	@keyframes grain {
+		0% {
+			translate: 0 0;
+		}
+		20% {
+			translate: -7% 4%;
+		}
+		40% {
+			translate: 5% -9%;
+		}
+		60% {
+			translate: -3% 11%;
+		}
+		80% {
+			translate: 9% 2%;
+		}
+	}
+
+	.osd {
+		/* Fades out first when leaving, so the name does not cross it on its way to the corner. */
+		view-transition-name: hero-osd;
+		position: absolute;
+		z-index: 1;
+		inset: 1.25rem var(--gutter) auto;
+		display: flex;
+		justify-content: space-between;
+		font-family: 'VT323', var(--body);
+		font-size: 1.875rem;
+		letter-spacing: 0.08em;
+		line-height: 1;
+		text-transform: uppercase;
+		/* White, as on a camcorder viewfinder; not terminal green. */
+		color: #fff;
+		text-shadow: 0 0 8px rgb(0 0 0 / 0.6);
+		font-variant-numeric: tabular-nums;
+	}
+	.play {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.6rem;
+	}
+	.play-arrow {
+		view-transition-name: play-arrow;
+		border-left: 0.7rem solid currentColor;
+		border-block: 0.45rem solid transparent;
+	}
+
+	h1 {
+		position: relative;
+		z-index: 1;
+		display: grid;
+		gap: 0.15em;
+		color: var(--blossom);
+		text-shadow: 0 0 12px rgb(0 0 0 / 0.55);
+	}
+	/* Sized to the name, so the underline is exactly as wide as the lettering. */
+	.title {
+		display: inline-grid;
+		justify-self: start;
+		gap: 0.2em;
+	}
+	.rule {
+		view-transition-name: nav-rule;
+		height: clamp(3px, 0.45vw, 6px);
+		background: var(--blossom);
+		box-shadow: 0 0 12px rgb(0 0 0 / 0.55);
+		margin-bottom: 0.35em;
+	}
+	.name {
+		view-transition-name: wordmark;
+		font-size: clamp(4rem, 12vw, 11rem);
+		line-height: 0.9;
+		letter-spacing: 0.02em;
+	}
+	.role {
+		view-transition-name: hero-role;
+		font-size: clamp(1.5rem, 4.5vw, 4rem);
+		letter-spacing: 0.14em;
+	}
+
+	/* Directory: a menu of every page, set over the footage like a tape menu. */
+	.directory {
+		position: relative;
+		z-index: 1;
+		order: -1;
+		font-family: var(--display);
+		line-height: 1;
+		/* Same as the top bar, so the links keep their proportions as they move between the two. */
+		letter-spacing: 0.06em;
+	}
+	.directory ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.directory button {
+		border: 0;
+		background: none;
+		font-family: inherit;
+		line-height: inherit;
+		letter-spacing: inherit;
+		cursor: pointer;
+	}
+	.directory :is(a, button) {
+		display: inline-flex;
+		align-items: center;
+		padding: 0.3rem 0;
+		font-size: 2rem;
+		color: #fff;
+		text-decoration: none;
+		text-shadow: 0 0 10px rgb(0 0 0 / 0.7);
+	}
+	.directory :is(a, button):is(:hover, :focus-visible),
+	:global(body:has(#contact:popover-open)) .directory button {
+		color: var(--blossom);
+	}
+
+	@media (min-width: 48rem) {
+		.hero {
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: end;
+			column-gap: 2rem;
+		}
+		.directory {
+			order: 0;
+		}
+	}
+
+	/*
+	 * Hidden until the intro animation in src/scripts/motion.ts reveals them.
+	 * The failsafe shows everything after 3s even if that script never runs.
+	 */
+	@media (prefers-reduced-motion: no-preference) {
+		.osd,
+		.name,
+		.rule,
+		.role,
+		.directory {
+			visibility: hidden;
+			animation: failsafe 0s 3s forwards;
+		}
+	}
+	/* Arriving from another page: the name and directory travel down from the top bar, so the intro is skipped. */
+	:global(html.from-inside) :is(.osd, .name, .rule, .role, .directory) {
+		visibility: visible;
+		animation: none;
+	}
+	/*
+	 * The dark glow that keeps the name readable over the footage looks like a blur
+	 * once the backdrop is white, so motion.ts drops it for the page transition and
+	 * it eases back in when the footage has returned.
+	 */
+	:global(html.from-inside) .name {
+		transition: text-shadow 0.5s ease;
+	}
+	:global(html.from-inside) .rule {
+		transition: box-shadow 0.5s ease;
+	}
+	:global(html.flat-name) .name {
+		text-shadow: none;
+		transition: none;
+	}
+	:global(html.flat-name) .rule {
+		box-shadow: none;
+		transition: none;
+	}
+	@keyframes failsafe {
+		to {
+			visibility: visible;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		video,
+		.osd {
+			display: none;
+		}
+		.hero {
+			background: url('../assets/posters/home.jpg') center / cover;
+		}
+		.hero::after {
+			animation: none;
+		}
+	}
+</style>

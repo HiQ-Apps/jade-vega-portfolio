@@ -1,0 +1,12 @@
+{
+	"$schema": "https://openapi.vercel.sh/vercel.json",
+	"redirects": [
+		{ "source": "/contact", "destination": "/about", "permanent": true },
+		{ "source": "/work/:medium", "destination": "/work", "permanent": true },
+		{ "source": "/painting", "destination": "/work", "permanent": true },
+		{ "source": "/printmaking", "destination": "/work", "permanent": true },
+		{ "source": "/sculpture", "destination": "/work", "permanent": true },
+		{ "source": "/copy-of-printmaking", "destination": "/work", "permanent": true },
+		{ "source": "/copy-of-sculpture", "destination": "/work", "permanent": true }
+	]
+}

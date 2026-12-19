@@ -1,0 +1,133 @@
+<dialog class="lightbox" aria-label="Artwork viewer">
+	<img alt="" />
+	<p class="lightbox-caption"></p>
+	<button type="button" class="prev" aria-label="Previous piece">‹</button>
+	<button type="button" class="next" aria-label="Next piece">›</button>
+	<button type="button" class="close" aria-label="Close viewer">close</button>
+</dialog>
+
+<script>
+	// One viewer for the whole page. It steps through the pieces of whichever
+	// gallery the clicked image belongs to.
+	document.addEventListener('astro:page-load', () => {
+		const dialog = document.querySelector<HTMLDialogElement>('dialog.lightbox');
+		if (!dialog) return;
+
+		const img = dialog.querySelector('img')!;
+		const caption = dialog.querySelector<HTMLElement>('.lightbox-caption')!;
+		let links: HTMLAnchorElement[] = [];
+		let index = 0;
+
+		const show = (i: number) => {
+			index = (i + links.length) % links.length;
+			const link = links[index];
+			img.src = link.href;
+			img.width = Number(link.dataset.width);
+			img.height = Number(link.dataset.height);
+			img.alt = link.querySelector('img')?.alt ?? '';
+			caption.textContent =
+				[...(link.closest('figure')?.querySelectorAll('figcaption > :not(.statement)') ?? [])]
+					.map((part) => part.textContent)
+					.join(', ');
+			caption.hidden = !caption.textContent;
+		};
+
+		document.querySelectorAll<HTMLAnchorElement>('a[data-lightbox]').forEach((link) =>
+			link.addEventListener('click', (event) => {
+				if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+				event.preventDefault();
+				const gallery = link.closest('.gallery') ?? document;
+				links = [...gallery.querySelectorAll<HTMLAnchorElement>('a[data-lightbox]')];
+				dialog
+					.querySelectorAll<HTMLElement>('.prev, .next')
+					.forEach((b) => (b.hidden = links.length < 2));
+				show(links.indexOf(link));
+				dialog.showModal();
+			}),
+		);
+
+		dialog.querySelector('.prev')!.addEventListener('click', () => show(index - 1));
+		dialog.querySelector('.next')!.addEventListener('click', () => show(index + 1));
+		dialog.querySelector('.close')!.addEventListener('click', () => dialog.close());
+		dialog.addEventListener('click', (event) => {
+			if (event.target === dialog) dialog.close();
+		});
+		dialog.addEventListener('keydown', (event) => {
+			if (event.key === 'ArrowLeft') show(index - 1);
+			if (event.key === 'ArrowRight') show(index + 1);
+		});
+		dialog.addEventListener('close', () => {
+			links[index]?.dispatchEvent(new CustomEvent('lightbox:close', { bubbles: true }));
+			links[index]?.focus({ preventScroll: true });
+		});
+	});
+</script>
+
+<style>
+	.lightbox {
+		width: 100vw;
+		height: 100dvh;
+		max-width: none;
+		max-height: none;
+		margin: 0;
+		padding: 3.5rem clamp(0.75rem, 6vw, 5rem) 2rem;
+		border: 0;
+		background: var(--bg);
+		color: var(--fg);
+	}
+	.lightbox[open] {
+		display: grid;
+		grid-template-rows: minmax(0, 1fr) auto;
+		justify-items: center;
+		align-items: center;
+		gap: 0.75rem;
+	}
+	.lightbox::backdrop {
+		background: var(--bg);
+	}
+	.lightbox img {
+		max-width: 100%;
+		max-height: 100%;
+		width: auto;
+		height: auto;
+		object-fit: contain;
+		min-height: 0;
+	}
+	.lightbox-caption {
+		margin: 0;
+		font-size: 0.875rem;
+		color: var(--muted);
+	}
+	.lightbox button {
+		position: absolute;
+		background: none;
+		border: 0;
+		color: var(--strong);
+		font-family: var(--display);
+		cursor: pointer;
+		line-height: 1;
+	}
+	.lightbox button:hover {
+		color: var(--accent);
+	}
+	.lightbox .close {
+		top: 0.9rem;
+		right: clamp(0.75rem, 3vw, 2rem);
+		font-size: 1.5rem;
+		letter-spacing: 0.12em;
+		padding: 0.4rem;
+	}
+	.lightbox .prev,
+	.lightbox .next {
+		top: 50%;
+		translate: 0 -50%;
+		font-size: 3rem;
+		padding: 1rem 0.75rem;
+	}
+	.lightbox .prev {
+		left: 0;
+	}
+	.lightbox .next {
+		right: 0;
+	}
+</style>

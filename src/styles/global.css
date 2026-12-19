@@ -1,0 +1,367 @@
+@import '@fontsource/courier-prime/latin-400.css';
+@import '@fontsource/courier-prime/latin-400-italic.css';
+@import '@fontsource/courier-prime/latin-700.css';
+
+@font-face {
+	font-family: 'Alagard';
+	src:
+		url('../assets/fonts/alagard.woff2') format('woff2'),
+		url('../assets/fonts/alagard.ttf') format('truetype');
+	font-display: swap;
+}
+
+:root {
+	/*
+	 * White paper with near-black type. Her original pink is too pale to read on
+	 * white, so text and rules use a deeper version of it; the original is kept
+	 * as --blossom for use over the home video.
+	 */
+	--bg: #fff;
+	--fg: #1d1220;
+	--strong: #000;
+	--muted: #6b5769;
+	--accent: #cc2b98;
+	--blossom: #f483e0;
+	--link: #3346c9;
+	--focus: #3346c9;
+	--placeholder: #f4eef3;
+	--rule: rgb(204 43 152 / 0.3);
+
+	--display: 'Alagard', 'Courier Prime', serif;
+	/* A typewriter face, after the typed pages in her artist books. */
+	--body: 'Courier Prime', 'Courier New', monospace;
+
+	/* Alagard is a pixel face, so display sizes step in multiples of its 16px grid. */
+	--d1: 1.5rem;
+	--d2: 2rem;
+	--d3: 3rem;
+	--d4: clamp(3rem, 9vw, 6rem);
+
+	--gutter: clamp(1.25rem, 4vw, 3.5rem);
+	--header-h: 4.25rem;
+	color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	background: var(--bg);
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	min-height: 100svh;
+	background: var(--bg);
+	color: var(--fg);
+	font-family: var(--body);
+	font-weight: 400;
+	font-size: 1rem;
+	line-height: 1.7;
+}
+
+img,
+video {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+
+h1,
+h2,
+h3 {
+	font-family: var(--display);
+	font-weight: 400;
+	color: var(--accent);
+	line-height: 1.1;
+	letter-spacing: 0.04em;
+	margin: 0;
+}
+
+p {
+	margin: 0 0 1.2em;
+}
+
+a {
+	color: var(--link);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+}
+
+a:hover {
+	color: var(--strong);
+}
+
+:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 4px;
+}
+
+::selection {
+	background: var(--accent);
+	color: var(--bg);
+}
+
+.wrap {
+	width: 100%;
+	max-width: 82rem;
+	margin-inline: auto;
+	padding-inline: var(--gutter);
+}
+
+.page {
+	padding-block: clamp(2.5rem, 7vw, 5rem) clamp(4rem, 10vw, 7rem);
+}
+
+.page-title {
+	font-size: var(--d4);
+	margin-bottom: clamp(2rem, 5vw, 3.5rem);
+}
+
+html {
+	scroll-padding-top: var(--header-h);
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/*
+ * Home hero <-> inner pages. The name, its underline and the directory links
+ * are the same elements on both sides, so the browser moves and resizes each one
+ * between the hero and the top bar: everything rises into the bar, and drops back
+ * out of it going home. motion.ts adds .hero-shift for the length of that move.
+ */
+/* On the words alone, without padding or the arrow: both ends must have the same proportions,
+   or the swap from one to the other shows as a jump in size. */
+[data-shift='work'] {
+	view-transition-name: nav-work;
+}
+[data-shift='about'] {
+	view-transition-name: nav-about;
+}
+[data-shift='contact'] {
+	view-transition-name: nav-contact;
+}
+/* Inner pages only: on the home page the frame holds the footage, which belongs to the backdrop. */
+.has-header .frame {
+	view-transition-name: page-content;
+}
+
+/* The bar covers the page content, and the name, line and links sit on the bar. */
+::view-transition-group(site-header) {
+	z-index: 1;
+}
+::view-transition-group(wordmark),
+::view-transition-group(nav-rule),
+::view-transition-group(nav-work),
+::view-transition-group(nav-about),
+::view-transition-group(nav-contact) {
+	z-index: 2;
+}
+
+::view-transition-group(play-arrow) {
+	z-index: 3;
+}
+
+/* The line is stretched to its moving box; left alone it would keep its own proportions. */
+::view-transition-old(nav-rule),
+::view-transition-new(nav-rule) {
+	width: 100%;
+	height: 100%;
+	object-fit: fill;
+}
+
+/* Every piece shares one easing; the rules below only set when each starts. */
+html.hero-shift::view-transition-group(wordmark),
+html.hero-shift::view-transition-group(nav-work),
+html.hero-shift::view-transition-group(nav-about),
+html.hero-shift::view-transition-group(nav-contact) {
+	animation-duration: 0.75s;
+	animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+html.hero-shift::view-transition-old(root),
+html.hero-shift::view-transition-new(root),
+html.hero-shift::view-transition-old(site-header),
+html.hero-shift::view-transition-new(site-header),
+html.hero-shift::view-transition-old(wordmark),
+html.hero-shift::view-transition-new(wordmark),
+html.hero-shift::view-transition-old(nav-work),
+html.hero-shift::view-transition-new(nav-work),
+html.hero-shift::view-transition-old(nav-about),
+html.hero-shift::view-transition-new(nav-about),
+html.hero-shift::view-transition-old(nav-contact),
+html.hero-shift::view-transition-new(nav-contact) {
+	animation-timing-function: ease-in-out !important;
+	animation-fill-mode: both !important;
+}
+
+/*
+ * Leaving home, in three beats:
+ * 1. the footage fades to plain white (the role and tape readout go with it, and
+ *    the links turn black so they stay visible);
+ * 2. the name rises to the bar with its underline beneath it, and the links follow;
+ *    once they have landed the underline extends across the page as the bar's edge;
+ * 3. the page content fades in.
+ */
+html.hero-shift::view-transition-group(hero-role),
+html.hero-shift::view-transition-group(hero-osd) {
+	animation-duration: 0.3s;
+}
+html.hero-shift::view-transition-old(root),
+html.hero-shift::view-transition-new(root),
+html.hero-shift::view-transition-old(site-header),
+html.hero-shift::view-transition-new(site-header),
+html.hero-shift::view-transition-old(nav-work),
+html.hero-shift::view-transition-new(nav-work),
+html.hero-shift::view-transition-old(nav-about),
+html.hero-shift::view-transition-new(nav-about),
+html.hero-shift::view-transition-old(nav-contact),
+html.hero-shift::view-transition-new(nav-contact) {
+	animation-duration: 0.4s !important;
+	animation-delay: 0s !important;
+}
+html.hero-shift::view-transition-group(wordmark) {
+	animation-delay: 0.35s;
+}
+/* 0.35s to 1.75s. Its steps are set by liftRule in motion.ts, which relies on these times. */
+html.hero-shift::view-transition-group(nav-rule) {
+	animation-duration: 1.4s;
+	animation-delay: 0.35s;
+	animation-timing-function: linear;
+}
+/* The name changes to its bar colour late and briefly: by then it is small, so it stays sharp. */
+html.hero-shift::view-transition-old(wordmark),
+html.hero-shift::view-transition-new(wordmark) {
+	animation-duration: 0.22s !important;
+	animation-delay: 0.8s !important;
+}
+html.hero-shift::view-transition-group(nav-work) {
+	animation-delay: 0.43s;
+}
+html.hero-shift::view-transition-group(nav-about) {
+	animation-delay: 0.49s;
+}
+html.hero-shift::view-transition-group(nav-contact) {
+	animation-delay: 0.55s;
+}
+html.hero-shift::view-transition-group(page-content) {
+	animation-duration: 0.45s;
+	animation-delay: 1.4s;
+}
+
+/* The bar is white on white by now, so it can appear unseen rather than as a strip over the footage. */
+html.hero-shift::view-transition-old(site-header),
+html.hero-shift::view-transition-new(site-header) {
+	animation-duration: 0.2s !important;
+	animation-delay: 0.6s !important;
+}
+
+/*
+ * The play triangle turns pink as the footage fades, then runs along the top to its
+ * link's place. It gets there first: the links come up from below after it, so it
+ * never passes over one, and it has left the corner before the name arrives.
+ */
+html.hero-shift::view-transition-old(play-arrow),
+html.hero-shift::view-transition-new(play-arrow) {
+	animation-duration: 0.4s !important;
+	animation-delay: 0s !important;
+	animation-timing-function: ease-in-out !important;
+	animation-fill-mode: both !important;
+}
+html.hero-shift::view-transition-group(play-arrow) {
+	animation-duration: 0.6s;
+	animation-delay: 0.3s;
+	animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/*
+ * Returning home is the same three beats backwards:
+ * 1. the page content fades out, leaving white, and the bar's edge draws in until
+ *    it is only as wide as the name;
+ * 2. the links, then the name with its underline, drop to their hero positions (the
+ *    name switches to its hero lettering before it grows, so it stays sharp);
+ * 3. the footage fades in, then the role.
+ */
+html.hero-shift.from-inside::view-transition-group(page-content) {
+	animation-duration: 0.3s;
+	animation-delay: 0s;
+}
+html.hero-shift.from-inside::view-transition-old(wordmark),
+html.hero-shift.from-inside::view-transition-new(wordmark) {
+	animation-duration: 0.2s !important;
+	animation-delay: 0.2s !important;
+}
+/* 0.1s to 1.35s; see liftRule in motion.ts. */
+html.hero-shift.from-inside::view-transition-group(nav-rule) {
+	animation-duration: 1.25s;
+	animation-delay: 0.1s;
+}
+html.hero-shift.from-inside::view-transition-group(nav-contact) {
+	animation-delay: 0.45s;
+}
+html.hero-shift.from-inside::view-transition-group(nav-about) {
+	animation-delay: 0.51s;
+}
+html.hero-shift.from-inside::view-transition-group(nav-work) {
+	animation-delay: 0.57s;
+}
+html.hero-shift.from-inside::view-transition-group(wordmark) {
+	animation-delay: 0.6s;
+}
+html.hero-shift.from-inside::view-transition-old(root),
+html.hero-shift.from-inside::view-transition-new(root),
+html.hero-shift.from-inside::view-transition-old(site-header),
+html.hero-shift.from-inside::view-transition-new(site-header),
+html.hero-shift.from-inside::view-transition-old(nav-work),
+html.hero-shift.from-inside::view-transition-new(nav-work),
+html.hero-shift.from-inside::view-transition-old(nav-about),
+html.hero-shift.from-inside::view-transition-new(nav-about),
+html.hero-shift.from-inside::view-transition-old(nav-contact),
+html.hero-shift.from-inside::view-transition-new(nav-contact) {
+	animation-duration: 0.45s !important;
+	animation-delay: 1.3s !important;
+}
+html.hero-shift.from-inside::view-transition-group(hero-role),
+html.hero-shift.from-inside::view-transition-group(hero-osd) {
+	animation-delay: 1.65s;
+}
+
+/* Likewise the bar goes before the footage returns. */
+html.hero-shift.from-inside::view-transition-old(site-header),
+html.hero-shift.from-inside::view-transition-new(site-header) {
+	animation-duration: 0.2s !important;
+	animation-delay: 0.5s !important;
+}
+
+/* The triangle runs back once the links have dropped clear, and turns white with the footage. */
+html.hero-shift.from-inside::view-transition-old(play-arrow),
+html.hero-shift.from-inside::view-transition-new(play-arrow) {
+	animation-duration: 0.45s !important;
+	animation-delay: 1.3s !important;
+	animation-timing-function: ease-in-out !important;
+	animation-fill-mode: both !important;
+}
+html.hero-shift.from-inside::view-transition-group(play-arrow) {
+	animation-duration: 0.6s;
+	animation-delay: 0.85s;
+	animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/*
+ * Keep the scrollbar's space reserved on inner pages. Otherwise it vanishes on short
+ * pages, the page gets wider, and every image resizes with it.
+ * The home page is left out so the footage still runs edge to edge.
+ */
+html:has(body.has-header) {
+	scrollbar-gutter: stable;
+}

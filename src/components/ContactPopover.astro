@@ -1,0 +1,174 @@
+---
+import { site } from '../data/site';
+
+const rows = [
+	{ label: 'Email', text: site.email, href: `mailto:${site.email}`, copy: site.email, copyLabel: 'Copy email address' },
+	{
+		label: 'Instagram',
+		text: site.instagram.handle,
+		href: site.instagram.url,
+		rel: 'me noopener',
+	},
+];
+---
+
+{/* Opened by the "contact" button in the navigation. The browser handles Escape and clicking away. */}
+<div id="contact" class="contact" popover role="dialog" aria-label="Contact">
+	<dl>
+		{
+			rows.map((row) => (
+				<div>
+					<dt>{row.label}</dt>
+					<dd>
+						<a href={row.href} rel={row.rel}>
+							{row.text}
+						</a>
+						{row.copy && (
+							<button type="button" data-copy={row.copy} aria-label={row.copyLabel} title={row.copyLabel}>
+								<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+									<path class="copy" d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" />
+									<path class="done" d="M2.5 8.5l3.5 3.5 7.5-8" />
+								</svg>
+							</button>
+						)}
+					</dd>
+				</div>
+			))
+		}
+	</dl>
+	<p class="visually-hidden" role="status"></p>
+</div>
+
+<script>
+	// Places the popover against its button: below it in the bar and menu, above the
+	// whole list of links on the home page so none are covered, and lined up with whichever side of the screen is nearer.
+	document.addEventListener('astro:page-load', () => {
+		const popover = document.querySelector<HTMLElement>('#contact');
+		const button = document.querySelector<HTMLElement>('[popovertarget="contact"]');
+		if (!popover || !button) return;
+
+		popover.addEventListener('beforetoggle', (event) => {
+			if ((event as ToggleEvent).newState !== 'open') return;
+			const { clientWidth, clientHeight } = document.documentElement;
+			const at = button.getBoundingClientRect();
+			const list = (button.closest('ul') ?? button).getBoundingClientRect();
+			const onRight = at.left + at.width / 2 > clientWidth / 2;
+			const below = at.top < clientHeight / 2;
+			const bar = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+			const gap = 12;
+			Object.assign(popover.style, {
+				margin: '0',
+				top: below ? `${Math.max(at.bottom, bar) + gap}px` : 'auto',
+				bottom: below ? 'auto' : `${window.innerHeight - list.top + gap}px`,
+				left: onRight ? 'auto' : `${at.left}px`,
+				right: onRight ? `${clientWidth - at.right}px` : 'auto',
+			});
+		});
+
+		// Copy button: the icon turns into a tick for a moment.
+		const status = popover.querySelector('[role="status"]')!;
+		popover.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((copy) => {
+			let reset = 0;
+			copy.addEventListener('click', async () => {
+				try {
+					await navigator.clipboard.writeText(copy.dataset.copy!);
+				} catch {
+					// Copying was refused, so select the text ready for copying by hand.
+					getSelection()?.selectAllChildren(copy.previousElementSibling!);
+					return;
+				}
+				copy.dataset.copied = '';
+				status.textContent = 'Copied';
+				clearTimeout(reset);
+				reset = window.setTimeout(() => {
+					delete copy.dataset.copied;
+					status.textContent = '';
+				}, 1600);
+			});
+		});
+
+		// Its button may have moved, or given way to the menu.
+		const leaving = new AbortController();
+		document.addEventListener('astro:before-swap', () => leaving.abort(), { once: true });
+		window.addEventListener('resize', () => popover.hidePopover(), { signal: leaving.signal });
+	});
+</script>
+
+<style>
+	.contact {
+		max-width: calc(100vw - 2 * var(--gutter));
+		padding: 1.25rem 1.5rem;
+		border: 1px solid var(--rule);
+		background: var(--bg);
+		color: var(--fg);
+		opacity: 1;
+		transition: opacity 0.18s ease;
+	}
+	@starting-style {
+		.contact:popover-open {
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.contact {
+			transition: none;
+		}
+	}
+	dl {
+		margin: 0;
+		display: grid;
+		gap: 0.9rem;
+	}
+	dt {
+		font-size: 0.875rem;
+		line-height: 1.4;
+		color: var(--muted);
+	}
+	dd {
+		margin: 0;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		font-size: min(1.125rem, 4.2vw);
+		line-height: 1.4;
+		overflow-wrap: anywhere;
+	}
+	a {
+		color: var(--strong);
+		text-decoration: none;
+	}
+	a:hover {
+		color: var(--accent);
+		text-decoration: underline;
+	}
+	button {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		margin: -0.25rem -0.4rem -0.25rem 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	button:hover,
+	button[data-copied] {
+		color: var(--accent);
+	}
+	path {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+	}
+	.done,
+	button[data-copied] .copy {
+		display: none;
+	}
+	button[data-copied] .done {
+		display: inline;
+	}
+</style>

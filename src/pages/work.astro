@@ -1,0 +1,399 @@
+---
+import { getCollection } from 'astro:content';
+import { Image, getImage } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Lightbox from '../components/Lightbox.astro';
+import { categories, categorySlugs } from '../data/site';
+
+// Every piece in one run, kept together by medium in the order set in site.ts.
+const works = (await getCollection('works')).sort(
+	(a, b) =>
+		categorySlugs.indexOf(a.data.category) - categorySlugs.indexOf(b.data.category) ||
+		a.data.order - b.data.order,
+);
+
+const pieces = await Promise.all(
+	works.map(async ({ data }) => {
+		const picture = (data.image ?? data.poster)!;
+		return {
+			...data,
+			picture,
+			full: data.image && (await getImage({ src: data.image, width: Math.min(data.image.width, 2200) })),
+			details: [data.year, data.medium, data.dimensions].filter(Boolean).join(', '),
+			category: categories.find((c) => c.slug === data.category)!,
+		};
+	}),
+);
+---
+
+<Base
+	title="work"
+	description="Paintings, prints, sculpture, artist books and visual diaries by Jade Vega."
+>
+	<h1 class="visually-hidden">work</h1>
+
+	{/* One large piece at a time, and every piece as a frame in a film strip beside it. */}
+	<div class="reel gallery" data-reel>
+		<div class="viewer">
+			{
+				pieces.map((p, i) => (
+					<figure data-piece hidden={i > 0}>
+						<figcaption>
+							<span class="medium">{p.category.name}</span>
+							{p.title && <span class="title">{p.title}</span>}
+							{p.details && <span>{p.details}</span>}
+							{p.category.statement && <span class="statement">{p.category.statement}</span>}
+						</figcaption>
+						<div
+							class="stage"
+							style={`--ratio:${p.picture.width / p.picture.height};--natural:${p.picture.width}px`}
+						>
+							{p.full && p.image ? (
+								<a
+									href={p.full.src}
+									data-lightbox
+									data-width={p.full.attributes.width}
+									data-height={p.full.attributes.height}
+								>
+									<Image
+										src={p.image}
+										alt={p.alt}
+										widths={[500, 800, 1200, 1800]}
+										sizes="(min-width: 48rem) 55vw, 92vw"
+										loading={i === 0 ? 'eager' : 'lazy'}
+									/>
+								</a>
+							) : (
+								<video controls playsinline preload="none" poster={p.poster?.src} aria-label={p.alt}>
+									<source src={p.video} type="video/mp4" />
+								</video>
+							)}
+						</div>
+					</figure>
+				))
+			}
+		</div>
+
+		{/* Without JavaScript each frame simply opens its image or video. */}
+		<ul class="strip" aria-label="All works">
+			{
+				pieces.map((p, i) => (
+					<li>
+						<a href={p.full?.src ?? p.video} data-frame aria-current={i === 0 ? 'true' : undefined}>
+							<Image
+								src={p.picture}
+								alt={p.alt}
+								width={216}
+								height={144}
+								fit="cover"
+								densities={[1, 2]}
+								loading={i < 8 ? 'eager' : 'lazy'}
+							/>
+						</a>
+					</li>
+				))
+			}
+		</ul>
+	</div>
+
+	<Lightbox />
+</Base>
+
+<script>
+	document.addEventListener('astro:page-load', () => {
+		const reel = document.querySelector<HTMLElement>('[data-reel]');
+		if (!reel) return;
+
+		const viewer = reel.querySelector<HTMLElement>('.viewer')!;
+		const strip = reel.querySelector<HTMLElement>('.strip')!;
+		const pieces = [...reel.querySelectorAll<HTMLElement>('[data-piece]')];
+		const frames = [...reel.querySelectorAll<HTMLAnchorElement>('[data-frame]')];
+		const wide = window.matchMedia('(min-width: 48rem)');
+		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+		const leaving = new AbortController();
+		const { signal } = leaving;
+		document.addEventListener('astro:before-swap', () => leaving.abort(), { once: true });
+
+		let wanted = 0;
+
+		/** Cuts to a piece once its picture is ready, so there is never a blank in between. */
+		const show = async (index: number) => {
+			if (index === wanted && !pieces[index].hidden) return;
+			wanted = index;
+			frames.forEach((frame, i) => {
+				if (i === index) frame.setAttribute('aria-current', 'true');
+				else frame.removeAttribute('aria-current');
+			});
+			// Fetch the neighbours too, so scrolling on is instant.
+			pieces.slice(Math.max(0, index - 2), index + 4).forEach((piece) => {
+				const img = piece.querySelector('img');
+				if (img) img.loading = 'eager';
+			});
+			await pieces[index].querySelector('img')?.decode().catch(() => {});
+			if (wanted !== index || signal.aborted) return;
+			pieces.forEach((piece, i) => {
+				if (i !== index) piece.querySelector('video')?.pause();
+				piece.hidden = i !== index;
+			});
+		};
+
+		/*
+		 * Scrolling the strip chooses the piece: the page itself on wide screens, the
+		 * row of frames on phones. The position runs from the first frame at the very
+		 * start to the last at the very end, so both ends of the strip are reachable.
+		 */
+		const measure = () => {
+			if (!wide.matches) return { at: strip.scrollLeft, length: strip.scrollWidth - strip.clientWidth };
+			const top = parseFloat(getComputedStyle(viewer).top);
+			return { at: top - reel.getBoundingClientRect().top, length: reel.offsetHeight - viewer.offsetHeight };
+		};
+
+		// While the strip glides to a chosen frame, the pieces it passes are not shown.
+		let gliding = 0;
+		const settle = () => {
+			clearTimeout(gliding);
+			gliding = 0;
+		};
+		const follow = () => {
+			if (gliding) return;
+			const { at, length } = measure();
+			const index = Math.floor((at / length) * pieces.length);
+			show(Math.min(pieces.length - 1, Math.max(0, index || 0)));
+		};
+
+		const go = (index: number) => {
+			if (index < 0 || index >= pieces.length) return;
+			const { at, length } = measure();
+			const by = ((index + 0.5) / pieces.length) * length - at;
+			settle();
+			gliding = window.setTimeout(settle, 1000);
+			show(index);
+			const behavior = reduceMotion.matches ? 'auto' : 'smooth';
+			if (wide.matches) window.scrollBy({ top: by, behavior });
+			else strip.scrollBy({ left: by, behavior });
+		};
+
+		window.addEventListener('scroll', follow, { passive: true, signal });
+		strip.addEventListener('scroll', follow, { passive: true });
+		document.addEventListener('scrollend', settle, { signal });
+		strip.addEventListener('scrollend', settle);
+		window.addEventListener('wheel', settle, { passive: true, signal });
+		window.addEventListener('touchstart', settle, { passive: true, signal });
+		wide.addEventListener('change', () => go(wanted), { signal });
+
+		frames.forEach((frame, i) =>
+			frame.addEventListener('click', (event) => {
+				if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+				event.preventDefault();
+				go(i);
+			}),
+		);
+
+		// Closing the viewer leaves the strip at whichever piece was last open.
+		reel.addEventListener('lightbox:close', (event) => {
+			go(pieces.findIndex((piece) => piece.contains(event.target as Node)));
+		});
+
+		// Swiping the large piece steps through too; videos keep the gesture for their controls.
+		let startX = 0;
+		let startY = 0;
+		viewer.addEventListener(
+			'touchstart',
+			(event) => {
+				startX = event.touches[0].clientX;
+				startY = event.touches[0].clientY;
+			},
+			{ passive: true },
+		);
+		viewer.addEventListener(
+			'touchend',
+			(event) => {
+				const dx = event.changedTouches[0].clientX - startX;
+				const dy = event.changedTouches[0].clientY - startY;
+				if ((event.target as Element).closest('video')) return;
+				if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+				go(wanted + (dx < 0 ? 1 : -1));
+			},
+			{ passive: true },
+		);
+
+		pieces.slice(1, 4).forEach((piece) => {
+			const img = piece.querySelector('img');
+			if (img) img.loading = 'eager';
+		});
+		follow();
+	});
+</script>
+
+<style>
+	/* Phones: the piece fills the screen, with the strip running along the bottom. */
+	.reel {
+		display: flex;
+		flex-direction: column;
+		height: calc(100svh - var(--header-h));
+		min-height: 26rem;
+	}
+	.viewer {
+		flex: 1;
+		min-height: 0;
+		padding: 1.25rem var(--gutter) 1rem;
+	}
+	figure {
+		margin: 0;
+		height: 100%;
+		display: flex;
+		flex-direction: column-reverse;
+		gap: 0.75rem;
+	}
+	figure[hidden] {
+		display: none;
+	}
+
+	.stage {
+		flex: 1;
+		min-height: 0;
+		container-type: size;
+		display: grid;
+		place-items: center;
+	}
+	/* As large as the space allows, but never enlarged past its real size. */
+	.stage > * {
+		width: min(100cqw, 100cqh * var(--ratio), var(--natural));
+		aspect-ratio: var(--ratio);
+	}
+	.stage a {
+		display: block;
+		cursor: zoom-in;
+	}
+	.stage img {
+		width: 100%;
+		height: 100%;
+		background: var(--placeholder);
+	}
+
+	figcaption {
+		display: grid;
+		gap: 0.25rem;
+		font-size: 0.875rem;
+		line-height: 1.6;
+		color: var(--muted);
+	}
+	.medium {
+		font-family: var(--display);
+		font-size: 1.5rem;
+		line-height: 1.1;
+		letter-spacing: 0.06em;
+		color: var(--accent);
+	}
+	.title {
+		color: var(--fg);
+	}
+	/* Too long to sit under a piece on a phone. */
+	.statement {
+		display: none;
+	}
+
+	.strip {
+		list-style: none;
+		margin: 0;
+		padding: 1rem var(--gutter);
+		display: flex;
+		gap: 4px;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.strip::-webkit-scrollbar {
+		display: none;
+	}
+	.strip li {
+		flex: none;
+		width: 6rem;
+	}
+	.strip a {
+		display: block;
+	}
+	.strip a:focus-visible {
+		outline-offset: -3px;
+	}
+	.strip img {
+		width: 100%;
+		aspect-ratio: 3 / 2;
+		object-fit: cover;
+		background: var(--placeholder);
+	}
+	/* The same play triangle as the navigation points at the current frame; the art is left alone. */
+	.strip a {
+		position: relative;
+	}
+	.strip a[aria-current]::before {
+		content: '';
+		position: absolute;
+		bottom: calc(100% + 0.3rem);
+		left: 50%;
+		translate: -50% 0;
+		border-top: 0.5rem solid var(--accent);
+		border-inline: 0.33rem solid transparent;
+	}
+
+	/* Wider screens: the strip runs down the right and scrolls with the page. */
+	@media (min-width: 48rem) {
+		.reel {
+			/* The viewer fills the space left of the strip. */
+			--strip: clamp(7rem, 13vw, 11rem);
+			display: grid;
+			align-items: start;
+			height: auto;
+			max-width: 82rem;
+			margin-inline: auto;
+			padding-inline: var(--gutter);
+		}
+		.viewer {
+			grid-area: 1 / 1;
+			position: sticky;
+			top: var(--header-h);
+			height: calc(100svh - var(--header-h));
+			padding: clamp(1.5rem, 5vh, 3.5rem) var(--strip) clamp(1.5rem, 5vh, 3.5rem) 0;
+		}
+		.stage {
+			margin-inline: clamp(1.25rem, 3vw, 2rem);
+		}
+		.statement {
+			display: block;
+			margin-top: 0.5rem;
+		}
+		.strip {
+			grid-area: 1 / 1;
+			justify-self: end;
+			width: var(--strip);
+			position: relative;
+			z-index: 1;
+			flex-direction: column;
+			overflow: visible;
+			padding: 4px 0;
+		}
+		.strip li {
+			width: 100%;
+		}
+		.strip a[aria-current]::before {
+			inset: 50% calc(100% + 0.5rem) auto auto;
+			translate: 0 -50%;
+			border: 0 solid transparent;
+			border-block-width: 0.33rem;
+			border-left: 0.5rem solid var(--accent);
+		}
+	}
+
+	/* With room to spare, the caption moves beside the piece. Equal margins keep the piece centred. */
+	@media (min-width: 70rem) {
+		figure {
+			display: grid;
+			grid-template-columns: 10rem minmax(0, 1fr) 10rem;
+		}
+		figcaption {
+			align-self: end;
+		}
+		.stage {
+			height: 100%;
+		}
+	}
+</style>
