@@ -46,7 +46,7 @@ document.addEventListener('astro:before-swap', () => {
 // Home hero <-> inner pages: mark the navigation so global.css can time the move
 // of the name and directory between the hero and the top bar.
 const isHome = (url: URL) => url.pathname.replace(/\/$/, '') === '';
-let shift: { toHome: boolean; done: Promise<unknown> } | undefined;
+let shift: { toHome: boolean; paused: boolean; done: Promise<unknown> } | undefined;
 
 // Leaving home: drop the name's glow before the browser takes its picture of the page.
 document.addEventListener('astro:before-preparation', (event) => {
@@ -100,7 +100,12 @@ function liftRule(toHome: boolean) {
 document.addEventListener('astro:before-swap', (event) => {
 	shift =
 		isHome(event.from) !== isHome(event.to)
-			? { toHome: isHome(event.to), done: event.viewTransition.finished }
+			? {
+					toHome: isHome(event.to),
+					// Left with the footage paused: its two bars travel to the bar before turning into the triangle.
+					paused: Boolean(document.querySelector('.hero[data-paused]')),
+					done: event.viewTransition.finished,
+				}
 			: undefined;
 	if (!shift) return;
 	const { toHome } = shift;
@@ -131,31 +136,199 @@ document.addEventListener('astro:before-swap', (event) => {
 });
 
 /*
- * Between the inner pages (work <-> about): a film cut. The page dims to black, then the
- * next one develops out of it, never the two at once. The about page develops itself, so
- * global.css leaves its picture alone (.to-about).
+ * Between the inner pages (work <-> about), the pages trade places part by part: each part
+ * slides off through the edge of the screen nearest to it, and each part of the next page
+ * slides in through its own nearest edge. global.css names the parts while .page-shift is on.
+ * The classes go on before the browser's picture of the old page, and again after the swap,
+ * which replaces the root's classes.
  */
-document.addEventListener('astro:before-swap', (event) => {
+const pathOf = (url: URL) => url.pathname.replace(/\/$/, '');
+const between = (from: URL, to: URL) => !isHome(from) && !isHome(to) && pathOf(from) !== pathOf(to);
+const pageShift = (to: URL, arrived = false) => {
 	const root = document.documentElement;
-	const path = (url: URL) => url.pathname.replace(/\/$/, '');
-	if (isHome(event.from) || isHome(event.to) || path(event.from) === path(event.to)) return;
+	root.classList.add('page-shift');
+	// Only the new page plays its bar's marks turning into each other; the old one holds still.
+	root.classList.toggle('page-arrived', arrived);
+	root.classList.toggle('to-about', pathOf(to) === '/about');
+	root.classList.toggle('to-work', pathOf(to) === '/work');
+};
+const endPageShift = () =>
+	document.documentElement.classList.remove('page-shift', 'page-arrived', 'to-about', 'to-work');
+
+/** The parts that move, by the names global.css gives them. In order of leaving. */
+/**
+ * For the dark moment between the two pages: a few small pastel stars and specks, scattered
+ * over the empty screen, that blink awake and drift off again before the new page lands.
+ * Styled in global.css; they sit under everything that slides.
+ */
+const STAR_COLOURS = ['var(--accent)', 'var(--lilac)', 'var(--mist)', '#fff'];
+function scatterStars() {
+	const sky = document.createElement('div');
+	sky.className = 'dream';
+	sky.setAttribute('aria-hidden', 'true');
+	const count = innerWidth < 600 ? 10 : 16;
+	for (let i = 0; i < count; i++) {
+		const star = document.createElement('i');
+		const speck = Math.random() < 0.45;
+		const size = speck ? 3 + Math.random() * 2 : 11 + Math.random() * 11;
+		if (speck) star.className = 'speck';
+		star.style.cssText = `left:${4 + Math.random() * 92}%;top:${12 + Math.random() * 80}%;width:${size}px;height:${size}px;color:${
+			STAR_COLOURS[i % STAR_COLOURS.length]
+		}`;
+		sky.append(star);
+	}
+	document.body.append(sky);
+	return sky;
+}
+/**
+ * Each one opens, turns a little as it rises, and closes, in about a quarter of a second. They
+ * keep to the dark: none opens before `first`, when the old page has gone, and the last has
+ * closed by `until`, when the new one starts to arrive.
+ */
+function twinkle(sky: HTMLElement, first: number, until: number) {
+	return [...sky.children].map((star) => {
+		const turn = (Math.random() - 0.5) * 50;
+		const duration = 230 + Math.random() * 70;
+		return star.animate(
+			[
+				{ opacity: 0, scale: 0.2, translate: '0 6px', rotate: `${-turn}deg` },
+				{ opacity: 1, scale: 1, translate: '0 0', rotate: '0deg', offset: 0.45 },
+				{ opacity: 0, scale: 0.5, translate: '0 -8px', rotate: `${turn}deg` },
+			],
+			{
+				duration,
+				delay: first + Math.random() * Math.max(0, until - first - duration),
+				easing: 'ease-in-out',
+				fill: 'both',
+			},
+		);
+	});
+}
+
+const PARTS: [string, string][] = [
+	['.reel .strip', 'shift-strip'],
+	['.reel .grid', 'shift-grid'],
+	['.reel .viewer', 'shift-viewer'],
+	['.reel .media', 'shift-media'],
+	['.about .text', 'shift-text'],
+	['.about .tab-row', 'shift-tabs'],
+	['.about .portrait', 'shift-portrait'],
+];
+type Part = { name: string; box: DOMRect };
+/** Where each part on the page is now, if it is showing. */
+const measure = (): Part[] =>
+	PARTS.flatMap(([selector, name]) => {
+		const element = document.querySelector<HTMLElement>(selector);
+		const box = element?.getBoundingClientRect();
+		return element && box?.width && element.checkVisibility() ? [{ name, box }] : [];
+	});
+/** How far a part must move to be all the way off the screen, through the edge nearest its middle. */
+const away = ({ box }: Part) => {
+	const [width, height] = [innerWidth, innerHeight];
+	// Judged by the part of it on the screen: a long grid runs far below.
+	const x = (Math.max(box.left, 0) + Math.min(box.right, width)) / 2;
+	const y = (Math.max(box.top, 0) + Math.min(box.bottom, height)) / 2;
+	const edges = [
+		// Gaps as shares of the screen's width or height, so a tall phone screen still counts
+		// its top as near.
+		{ gap: x / width, move: [-box.right, 0] },
+		{ gap: (width - x) / width, move: [width - box.left, 0] },
+		{ gap: y / height, move: [0, -box.bottom] },
+		{ gap: (height - y) / height, move: [0, height - box.top] },
+	];
+	const [dx, dy] = edges.reduce((a, b) => (b.gap < a.gap ? b : a)).move;
+	return `${dx}px ${dy}px`;
+};
+const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+document.addEventListener('astro:before-preparation', (event) => {
+	if (between(event.from, event.to)) pageShift(event.to);
+	else endPageShift();
+});
+document.addEventListener('astro:before-swap', (event) => {
+	if (!between(event.from, event.to)) return endPageShift();
+	const leaving = measure();
+	let arriving: Part[] = [];
+	let sky: HTMLElement | undefined;
+	const sliding: Animation[] = [];
 	document.addEventListener(
 		'astro:after-swap',
 		() => {
-			root.classList.add('page-shift');
-			root.classList.toggle('to-about', path(event.to) === '/about');
+			pageShift(event.to, true);
+			arriving = measure();
+			if (!still.matches) sky = scatterStars();
 		},
 		{ once: true },
 	);
-	event.viewTransition.finished.finally(() => root.classList.remove('page-shift', 'to-about'));
+	event.viewTransition.ready
+		.then(() => {
+			if (still.matches) return;
+			const root = document.documentElement;
+			const play = (pseudo: string, keyframes: Keyframe[] | PropertyIndexedKeyframes, timing: KeyframeAnimationOptions) =>
+				sliding.push(root.animate(keyframes, { pseudoElement: `::view-transition-${pseudo}`, fill: 'both', ...timing }));
+
+			// The old page goes first, all of it. Her portrait fades away quickly; the rest slides off.
+			let cleared = 0;
+			leaving.forEach((part, i) => {
+				const portrait = part.name === 'shift-portrait';
+				const delay = i * 50;
+				const duration = portrait ? 200 : 420;
+				cleared = Math.max(cleared, delay + duration);
+				if (portrait) play(`old(${part.name})`, { opacity: [1, 0] }, { duration, delay, easing: 'ease-in' });
+				else
+					play(`old(${part.name})`, { translate: ['0px 0px', away(part)] }, {
+						duration,
+						delay,
+						easing: 'cubic-bezier(0.55, 0, 0.8, 0.4)',
+					});
+			});
+			play('old(page-content)', { opacity: [1, 0] }, { duration: Math.min(cleared, 250), easing: 'ease-in' });
+			// Stars in the dark: the new page holds back a moment for them, and they are over before it comes.
+			const landing = cleared + (sky ? 320 : 0);
+			if (sky) twinkle(sky, cleared, landing);
+
+			// Only then the new page, so nothing passes over anything else. Her portrait does not
+			// slide in: it fades in where it stands. The rest come in the other way round from how
+			// the old page left: the last to leave, the first to arrive.
+			play('new(page-content)', { opacity: [0, 1] }, { duration: 300, delay: landing, easing: 'ease-out' });
+			// The about page's line down the portrait starts as the portrait starts to fade in.
+			document
+				.querySelector('.about .photo')
+				?.getAnimations({ subtree: true })
+				.filter((animation) => (animation as CSSAnimation).animationName === 'rule-down')
+				.forEach((animation) => animation.effect?.updateTiming({ delay: landing + Number(animation.currentTime ?? 0) }));
+			arriving.reverse().forEach((part, i) => {
+				if (part.name === 'shift-portrait')
+					return play(`new(${part.name})`, { opacity: [0, 1] }, { duration: 700, delay: landing, easing: 'ease-out' });
+				play(`new(${part.name})`, { translate: [away(part), '0px 0px'] }, {
+					duration: 600,
+					delay: landing + i * 60,
+					easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+				});
+			});
+		})
+		.catch(() => {});
+	event.viewTransition.finished.finally(() => {
+		endPageShift();
+		sliding.forEach((animation) => animation.cancel());
+		sky?.remove();
+	});
 });
 
 document.addEventListener('astro:after-swap', () => {
 	const root = document.documentElement;
-	root.classList.remove('hero-shift', 'from-inside', 'flat-name');
+	root.classList.remove('hero-shift', 'from-inside', 'flat-name', 'from-paused', 'calm-hero');
 	if (!shift) return;
+	// With motion turned down, the name and links do not fly between the hero and the bar:
+	// the old page fades out and the new one fades in, like any other change of page.
+	if (still.matches) {
+		root.classList.add('calm-hero');
+		shift.done.finally(() => root.classList.remove('calm-hero'));
+		return;
+	}
 	root.classList.add('hero-shift');
 	if (shift.toHome) root.classList.add('from-inside', 'flat-name');
 	// from-inside stays until the next navigation so the hero is not hidden again.
-	shift.done.finally(() => root.classList.remove('hero-shift', 'flat-name'));
+	if (shift.paused) root.classList.add('from-paused');
+	shift.done.finally(() => root.classList.remove('hero-shift', 'flat-name', 'from-paused'));
 });

@@ -38,7 +38,23 @@ const groups = categories
 const widest = Math.max(...pieces.map(({ ratio }) => ratio));
 
 /** Her name written over and over behind the page, seen only through the mouse circle. */
-const nameRows = Array.from({ length: 120 }, () => Array(12).fill('Jade Vega').join('\u2003'));
+// The bubbles that rise behind everything on the page: scattered the same way on every
+// build, each with its own place, size, colour, pace and sway.
+// The about page's colours: her name's pink, the years' lilac and the places' misty blue.
+const bubbleColours = ['var(--lilac)', 'var(--mist)', 'var(--accent)'];
+let seed = 7;
+const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+const bubbles = Array.from({ length: 140 }, (_, i) => {
+	const time = 9 + random() * 10;
+	return [
+		`left:${(random() * 100).toFixed(2)}%`,
+		`--size:${(0.3 + random() ** 2 * 0.7).toFixed(2)}rem`,
+		`--sway:${((random() - 0.5) * 5).toFixed(2)}rem`,
+		`color:${bubbleColours[i % bubbleColours.length]}`,
+		`animation-duration:${time.toFixed(2)}s`,
+		`animation-delay:${(-random() * time).toFixed(2)}s`,
+	].join(';');
+});
 
 const url = (path: string) => new URL(path, Astro.site).href;
 const schema = [
@@ -109,10 +125,12 @@ const schema = [
 				pieces.map((p, i) => (
 					<figure data-piece={p.category.slug} hidden={i > 0}>
 						<figcaption>
-							{/* Shown in the list of media; kept here for screen readers and the full-screen caption. */}
-							<span class="visually-hidden">{p.category.name}</span>
-							{p.title && <span class="title">{p.title}</span>}
-							{p.details && <span>{p.details}</span>}
+							<span class="label">
+								{/* Shown in the list of media; kept here for screen readers and the full-screen caption. */}
+								<span class="visually-hidden">{p.category.name}</span>
+								{p.title && <span class="title">{p.title}</span>}
+								{p.details && <span>{p.details}</span>}
+							</span>
 							{p.category.statement && <span class="statement">{p.category.statement}</span>}
 						</figcaption>
 						<div
@@ -209,11 +227,7 @@ const schema = [
 	</div>
 
 	{/* A circle that follows the mouse and shows what is under it as if selected: black turns pink, white turns black. */}
-	<div class="signature" aria-hidden="true">
-		<div class="signature-cut">
-			<div class="signature-rows">{nameRows.map((row) => <p>{row}</p>)}</div>
-		</div>
-	</div>
+	<div class="bubbles" aria-hidden="true">{bubbles.map((style) => <i style={style} />)}</div>
 	<div class="lens lens-invert" aria-hidden="true"></div>
 	<div class="lens lens-tint" aria-hidden="true"></div>
 
@@ -229,67 +243,44 @@ const schema = [
 		const leaving = new AbortController();
 		const { signal } = leaving;
 		document.addEventListener('astro:before-swap', () => leaving.abort(), { once: true });
-		// The hidden name moves with the page, so it looks written on the wall behind it.
-		const signature = document.querySelector<HTMLElement>('.signature');
-		const follow = () => signature?.style.setProperty('--sy', `${-window.scrollY}px`);
-		follow();
-		window.addEventListener('scroll', follow, { passive: true, signal });
-		// The name sits over the circle, so it stays white; it is cut away wherever the circle is over
-		// anything on the page, so it only ever shows on the bare black.
-		// Each thing near the circle gets its own layer with a hole in it, so holes that overlap (a
-		// picture inside its frame) never cancel each other out.
-		const outer = signature?.querySelector<HTMLElement>('.signature-cut');
-		const cutters: HTMLElement[] = [];
-		if (outer) {
-			cutters.push(outer);
-			for (let n = 0; n < 11; n++) {
-				const inner = document.createElement('div');
-				inner.className = outer.className;
-				inner.append(...cutters[n].childNodes);
-				cutters[n].append(inner);
-				cutters.push(inner);
-			}
-		}
+		const bubbles = document.querySelector<HTMLElement>('.bubbles');
+		const drops = [...(bubbles?.querySelectorAll<HTMLElement>('i') ?? [])];
+		/*
+		 * The bubbles sit over the circle, so they keep their own colours. Any bubble touching
+		 * something on the page is hidden whole, and shows again the moment it is clear, so it seems
+		 * to pass behind and come out right at the edge, never sliced off by it.
+		 */
 		const solid = [
 			...document.querySelectorAll<HTMLElement>(
-				'.site-header, .media, .stage > *, img, video, h1, h2, figcaption, .opened, .views, .strip a',
+				'.site-header, .media button, .stage > *, img, video, h1, h2, .label, .statement, .opened, .views, .strip a',
 			),
 		];
+		const SPARE = 1;
 		const cut = () => {
-			if (!outer) return;
+			if (!bubbles) return;
 			// Nothing at all while a piece is open over the page.
-			if (document.querySelector('dialog[open]')) return void (outer.style.clipPath = 'inset(50%)');
-			const reach = 80;
+			bubbles.toggleAttribute('data-off', !!document.querySelector('dialog[open]'));
+			const reach = 110;
 			const near: DOMRect[] = [];
 			const words = document.createRange();
 			for (const el of solid) {
-				// Headings and captions run the full width: cut around the words themselves, not their box.
-				const text = el.matches('h1, h2, figcaption');
+				// Headings and captions run the full width: go by the words themselves, not their box.
+				const text = el.matches('h1, h2, .label, .statement');
 				if (text) words.selectNodeContents(el);
 				const r = text ? words.getBoundingClientRect() : el.getBoundingClientRect();
 				if (!r.width || r.right < x - reach || r.left > x + reach || r.bottom < y - reach || r.top > y + reach) continue;
 				near.push(r);
 			}
-			// One already inside another needs no hole of its own.
-			const holes = near.filter(
-				(r, i) =>
-					!near.some(
-						(o, j) =>
-							j !== i &&
-							o.left <= r.left &&
-							o.top <= r.top &&
-							o.right >= r.right &&
-							o.bottom >= r.bottom &&
-							(j < i || o.width * o.height > r.width * r.height),
-					),
-			);
-			const page = `M0 0H${innerWidth}V${innerHeight}H0Z`;
-			cutters.forEach((layer, n) => {
-				const r = holes[n];
-				layer.style.clipPath = r ? `path(evenodd, '${page}M${r.left} ${r.top}h${r.width}v${r.height}h${-r.width}Z')` : '';
-			});
+			for (const drop of drops) {
+				const b = drop.getBoundingClientRect();
+				if (b.right < x - reach || b.left > x + reach || b.bottom < y - reach || b.top > y + reach) continue;
+				const under = near.some(
+					(r) => b.right > r.left - SPARE && b.left < r.right + SPARE && b.bottom > r.top - SPARE && b.top < r.bottom + SPARE,
+				);
+				drop.toggleAttribute('data-under', under);
+			}
 		};
-		// Pieces can move under a still mouse (opening one, scrolling), so keep cutting while it shows.
+		// Pieces and bubbles move under a still mouse, so keep checking while the circle shows.
 		let cutting = 0;
 		const keepCutting = () => {
 			cut();
@@ -302,8 +293,9 @@ const schema = [
 			x += (tx - x) * k;
 			y += (ty - y) * k;
 			lenses.forEach((lens) => (lens.style.translate = `${x}px ${y}px`));
-			signature?.style.setProperty('--lx', `${x}px`);
-			signature?.style.setProperty('--ly', `${y}px`);
+			// The bubbles behind the page are only seen through the circle.
+			bubbles?.style.setProperty('--lx', `${x}px`);
+			bubbles?.style.setProperty('--ly', `${y}px`);
 			cut();
 			frame = Math.abs(tx - x) + Math.abs(ty - y) > 0.3 ? requestAnimationFrame(draw) : 0;
 		};
@@ -362,6 +354,32 @@ const schema = [
 
 		const viewer = reel.querySelector<HTMLElement>('.viewer')!;
 		const strip = reel.querySelector<HTMLElement>('.strip')!;
+		/*
+		 * The names beside the strip come in last: each fades in as it drops a little from above
+		 * and settles, one after the other. Hidden until then (see [data-named] in the styles).
+		 */
+		const showNames = () => {
+			strip.setAttribute('data-named', '');
+			if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+			const seen = [...strip.querySelectorAll<HTMLElement>('h2')].filter((name) => {
+				const { top, bottom } = name.getBoundingClientRect();
+				return bottom > 0 && top < innerHeight;
+			});
+			seen.forEach((name, i) =>
+				name.animate(
+					[
+						{ opacity: 0, translate: '0 -0.7rem' },
+						{ opacity: 1, translate: '0 0.12rem', offset: 0.7 },
+						{ opacity: 1, translate: '0 0' },
+					],
+					{ duration: 520, delay: i * 90, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)', fill: 'backwards' },
+				),
+			);
+		};
+		// Arriving: once the page has finished coming in.
+		const arriving = (document as Document & { activeViewTransition?: ViewTransition }).activeViewTransition;
+		if (arriving) arriving.finished.then(showNames, showNames);
+		else setTimeout(showNames, 250);
 		const pieces = [...reel.querySelectorAll<HTMLElement>('[data-piece]')];
 		const frames = [...reel.querySelectorAll<HTMLAnchorElement>('[data-frame]')];
 		const media = [...reel.querySelectorAll<HTMLButtonElement>('[data-medium]')];
@@ -406,13 +424,12 @@ const schema = [
 		let shown = 0;
 
 		/*
-		 * Slides one piece out and the next in behind it. Both move the same distance in step,
-		 * so they never overlap. The next comes from below or the right, the previous from
-		 * above or the left.
+		 * One piece fades away and then the next fades in where it stood: one after the other, so
+		 * two pictures are never seen through each other.
 		 */
 		type Axis = 'x' | 'y';
 		let endSlide = () => {};
-		const slide = (from: HTMLElement, to: HTMLElement, axis: Axis, sign: number) => {
+		const slide = (from: HTMLElement, to: HTMLElement) => {
 			// The old piece keeps its exact place while the new one takes over the layout.
 			const { offsetLeft: left, offsetTop: top, offsetWidth: width, offsetHeight: height } = from;
 			Object.assign(from.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
@@ -420,13 +437,10 @@ const schema = [
 			to.hidden = false;
 			to.classList.add('arriving');
 
-			const stages = [from, to].map((piece) => piece.querySelector<HTMLElement>('.stage')!);
-			const distance = Math.max(...stages.map((s) => (axis === 'x' ? s.offsetWidth : s.offsetHeight))) + 40;
-			const at = (by: number) => ({ transform: `translate${axis.toUpperCase()}(${by * distance}px)` });
-			const timing = { duration: 420, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)', fill: 'both' } as const;
+			const out = 140;
 			const moves = [
-				stages[0].firstElementChild!.animate([at(0), at(-sign)], timing),
-				stages[1].firstElementChild!.animate([at(sign), at(0)], timing),
+				from.animate({ opacity: [1, 0] }, { duration: out, easing: 'ease-in', fill: 'both' }),
+				to.animate({ opacity: [0, 1] }, { duration: 320, delay: out, easing: 'ease-out', fill: 'both' }),
 			];
 			endSlide = () => {
 				endSlide = () => {};
@@ -529,7 +543,7 @@ const schema = [
 			shown = index;
 			if (from === index) return;
 			pieces[from].querySelector('video')?.pause();
-			if (axis && !reduceMotion.matches) return slide(pieces[from], pieces[index], axis, Math.sign(index - from));
+			if (!reduceMotion.matches) return slide(pieces[from], pieces[index]);
 			pieces[from].hidden = true;
 			pieces[index].hidden = false;
 		};
@@ -691,7 +705,7 @@ const schema = [
 			tiles[i].querySelector('img')!.sizes = `${Math.round(width)}px`;
 			tiles.forEach((tile, k) => tile.setAttribute('aria-expanded', String(k === i)));
 			opened.style.cssText = `left:${to.left}px;top:${to.top + height}px;width:${width}px`;
-			openedText.textContent = [...pieces[i].querySelectorAll('figcaption > :not(.statement)')]
+			openedText.textContent = [...pieces[i].querySelectorAll('figcaption .label > *')]
 				.map((part) => part.textContent)
 				.filter(Boolean)
 				.join(', ');
@@ -931,12 +945,17 @@ const schema = [
 			return best;
 		};
 
-		/** Plays one move. `end` is where the piece will be when it is over, which sets the size it is drawn at. */
-		const play = (piece: string, move: Move, toGrid: boolean, end: Box) =>
+		/*
+		 * Plays one move. The box itself grows or shrinks, width and height each on its own, rather
+		 * than being scaled as a whole: a square frame and a tall tile then turn into each other
+		 * smoothly, the picture inside cropped a little more or less as it goes, instead of
+		 * jumping to the new shape on the first frame.
+		 */
+		const play = (piece: string, move: Move, toGrid: boolean) =>
 			document.documentElement.animate(
 				MOMENTS.map((_, k) => {
-					const { left, top, width } = move.at(toGrid ? k : MOMENTS.length - 1 - k);
-					return { transform: `translate(${left}px, ${top}px) scale(${width / end.width})` };
+					const { left, top, width, height } = move.at(toGrid ? k : MOMENTS.length - 1 - k);
+					return { transform: `translate(${left}px, ${top}px)`, width: `${width}px`, height: `${height}px` };
 				}),
 				{ duration: TRIP, fill: 'both', pseudoElement: `::view-transition-group(${piece})` },
 			);
@@ -1020,10 +1039,10 @@ const schema = [
 				come.forEach(({ i }) => name(landing[i], `new-${i}`));
 				start = () =>
 					(trips = [
-						play('piece', chosen, grid, after.get(index)!),
-						...flying.map((move) => play(`work-${move.i}`, move, grid, after.get(move.i)!)),
-						...gone.map((move) => play(`work-${move.i}`, move, grid, before.get(move.i)!)),
-						...come.map((move) => play(`new-${move.i}`, move, grid, after.get(move.i)!)),
+						play('piece', chosen, grid),
+						...flying.map((move) => play(`work-${move.i}`, move, grid)),
+						...gone.map((move) => play(`work-${move.i}`, move, grid)),
+						...come.map((move) => play(`new-${move.i}`, move, grid)),
 					]);
 			});
 			shift.ready.then(() => start()).catch(() => {});
@@ -1035,9 +1054,7 @@ const schema = [
 			root.classList.remove('view-shift', 'to-grid', 'to-list');
 			if (strip.hasAttribute('data-hold')) {
 				strip.removeAttribute('data-hold');
-				strip.querySelectorAll('h2').forEach((name) =>
-					name.animate({ opacity: [0, 1] }, { duration: 420, easing: 'ease-out' }),
-				);
+				showNames();
 			}
 			switching = false;
 		};
@@ -1185,12 +1202,16 @@ const schema = [
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		/* Solid, so pieces pass behind it when the view changes. */
-		background: var(--bg);
+		/* Clear, so the bubbles behind the page show through it under the mouse's circle. */
+		background: none;
 	}
-	/* Lifted out of the page while the pieces travel between views, so they pass under it, not over it. */
+	/*
+	 * Lifted out of the page while the pieces travel between views, and solid only for that trip,
+	 * so they pass under it, not over or through it.
+	 */
 	:global(html.view-shift) .media {
 		view-transition-name: work-media;
+		background: var(--bg);
 	}
 	.media button {
 		flex: none;
@@ -1419,7 +1440,8 @@ const schema = [
 		object-fit: cover;
 	}
 
-	figcaption {
+	figcaption,
+	.label {
 		display: grid;
 		gap: 0.25rem;
 		font-size: 0.875rem;
@@ -1500,55 +1522,96 @@ const schema = [
 		}
 	}
 	/*
-	 * Her name, cut down to the circle's size and place and kept off everything on the page, so white
-	 * letters show inside the pink only where the background is bare.
+	 * Bubbles rising from the bottom of the screen, seen only through the mouse's circle: the layer
+	 * is cut down to the circle's size and place. Over the circle, to keep their colours; any that
+	 * touches something on the page fades out whole (see the script), so they only show on bare black.
 	 */
-	.signature {
-		display: none;
-	}
-	@property --signature-r {
+	@property --bubbles-r {
 		syntax: '<length>';
 		inherits: false;
 		initial-value: 0px;
 	}
+	.bubbles {
+		display: none;
+	}
 	@media (hover: hover) and (pointer: fine) {
-		.signature {
-			--signature-r: 0px;
+		.bubbles {
+			--bubbles-r: 0px;
 			display: block;
 			position: fixed;
 			inset: 0;
-			z-index: 51; /* Over the circle, which would otherwise turn the white black. */
+			z-index: 51;
 			overflow: hidden;
 			pointer-events: none;
-			clip-path: circle(var(--signature-r) at var(--lx, -100px) var(--ly, -100px));
-			transition: --signature-r 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+			clip-path: circle(var(--bubbles-r) at var(--lx, -100px) var(--ly, -100px));
+			transition: --bubbles-r 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 		}
-		.signature-cut {
-			position: absolute;
-			inset: 0;
+		.bubbles[data-off] {
+			visibility: hidden;
 		}
-		.signature-rows {
-			translate: 0 var(--sy, 0px);
-			font-family: var(--display);
-			font-size: 2.5rem;
-			line-height: 1.25;
-			color: #fff;
-			white-space: nowrap;
+		:global(html[data-lens]) .bubbles {
+			--bubbles-r: 1.5rem;
 		}
-		.signature-rows p {
-			margin: 0;
+		:global(html[data-lens-big]) .bubbles {
+			--bubbles-r: 4.5rem;
 		}
-		.signature-rows p:nth-child(even) {
-			margin-left: -3.2em;
+		:global(html.view-shift) .bubbles {
+			--bubbles-r: 0px;
 		}
-		:global(html[data-lens]) .signature {
-			--signature-r: 1.5rem;
+	}
+	/*
+	 * A bubble filled with one of the about page's colours, a paler edge of the same colour round
+	 * it, and a curved sliver of light near the top. None is quite round.
+	 */
+	.bubbles i {
+		position: absolute;
+		top: 100%;
+		width: var(--size);
+		height: var(--size);
+		border-radius: 50%;
+		background: currentColor;
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 55%, #fff);
+		animation: bubble-rise linear infinite paused;
+		transition: none;
+	}
+	.bubbles i[data-under] {
+		opacity: 0;
+	}
+	/* Only moving while there is a circle to see them through. */
+	:global(html[data-lens]) .bubbles i {
+		animation-play-state: running;
+	}
+	.bubbles i:nth-child(3n) {
+		border-radius: 47% 53% 52% 48% / 52% 48% 53% 47%;
+	}
+	.bubbles i:nth-child(3n + 1) {
+		border-radius: 53% 47% 49% 51% / 48% 53% 47% 52%;
+	}
+	/* The light on it: an arc following the edge, not a dot. */
+	.bubbles i::after {
+		content: '';
+		position: absolute;
+		inset: 18%;
+		border-radius: inherit;
+		border-top: 1px solid #fff;
+		rotate: -38deg;
+		mask: linear-gradient(90deg, transparent 12%, #000 40% 60%, transparent 88%);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		:global(html[data-lens]) .bubbles i {
+			animation-play-state: paused;
 		}
-		:global(html[data-lens-big]) .signature {
-			--signature-r: 4.5rem;
+	}
+	/* Up the whole screen, swaying to one side and back. */
+	@keyframes bubble-rise {
+		from {
+			translate: 0 0;
 		}
-		:global(html.view-shift) .signature {
-			--signature-r: 0px;
+		50% {
+			translate: var(--sway) calc(-50vh - var(--size) / 2);
+		}
+		to {
+			translate: 0 calc(-100vh - var(--size));
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
@@ -1557,13 +1620,19 @@ const schema = [
 		}
 	}
 	@media (forced-colors: active) {
-		.signature,
+		.bubbles,
 		.lens {
 			display: none !important;
 		}
 	}
 	.strip[data-hold] h2 {
 		opacity: 0;
+	}
+	/* Until the page has settled and the script brings the names in. */
+	@media (scripting: enabled) {
+		.strip:not([data-named]) h2 {
+			opacity: 0;
+		}
 	}
 	.strip::-webkit-scrollbar {
 		display: none;
@@ -2029,23 +2098,38 @@ const schema = [
 			grid-template-columns: 8.75rem minmax(0, 1fr);
 			gap: 0;
 		}
-		figure:has(.statement) {
-			grid-template-columns: 10rem minmax(0, 1fr);
+		/*
+		 * The title and details sit at the foot of the column beside the piece; a medium's statement
+		 * runs underneath the piece itself, which gives up the room for it.
+		 */
+		figure {
+			grid-template-rows: minmax(0, 1fr) auto;
 		}
 		figcaption {
+			display: contents;
+		}
+		.label {
+			grid-area: 1 / 1;
 			align-self: end;
 		}
 		.stage {
+			grid-area: 1 / 2;
 			height: 100%;
 			margin-inline: clamp(2rem, 4vw, 4rem);
+		}
+		.statement {
+			grid-area: 2 / 2;
+			justify-self: center;
+			width: min(36rem, 100% - 2 * clamp(2rem, 4vw, 4rem));
+			margin: 1rem 0 0;
+			font-size: 0.8125rem;
+			line-height: 1.65;
 		}
 	}
 	/* Short laptop screens: room for the list of media above the longest caption. */
 	@media (min-width: 70rem) and (max-height: 46rem) {
-		figure:has(.statement) {
-			grid-template-columns: 11.5rem minmax(0, 1fr);
-		}
-		figcaption {
+		.label,
+		.statement {
 			font-size: 0.8125rem;
 			line-height: 1.5;
 		}

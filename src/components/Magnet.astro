@@ -1,0 +1,30 @@
+---
+/*
+ * Wrap anything in this and it leans toward the mouse as it comes near, more strongly the
+ * closer it gets, and springs back to its place when pressed (src/scripts/magnet.ts).
+ *
+ *   <Magnet><a href="/work">work</a></Magnet>
+ *   <Magnet as="li" reach={120} limit={20}>...</Magnet>
+ *
+ * The same thing without a wrapper: put data-magnet on the element itself.
+ */
+interface Props {
+	/** The wrapper's tag. */
+	as?: string;
+	/** How near the mouse must come, in pixels from the edge. */
+	reach?: number;
+	/** The furthest it will lean, in pixels. */
+	limit?: number;
+	class?: string;
+}
+const { as: Tag = 'span', reach, limit, class: className } = Astro.props;
+---
+
+<Tag class:list={['magnet', className]} data-magnet data-magnet-reach={reach} data-magnet-limit={limit}><slot /></Tag>
+
+<style>
+	/* A box of its own, so it can be moved; inline text cannot. */
+	span.magnet {
+		display: inline-block;
+	}
+</style>

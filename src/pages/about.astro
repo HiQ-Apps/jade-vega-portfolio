@@ -23,6 +23,8 @@ const schema = [
 ];
 
 const tabs = ['bio', ...groups.map((g) => g.name)];
+// The town in an entry ("Davis, CA"), coloured apart from the rest of the line.
+const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 ---
 
 <Base
@@ -38,7 +40,6 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 			<div class="photo">
 				{/* The photo fills its space by height when that is tall and narrow, so sizes counts the height too. */}
 				<Image
-					data-arrive
 					class="portrait"
 					src={portrait}
 					alt="Jade Vega standing in a gallery, with prints hung on the walls behind her"
@@ -75,7 +76,11 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 				</div>
 
 				<div class="bio" role="tabpanel" id="panel-bio" aria-labelledby="tab-bio" tabindex="0" data-arrive>
-					{bio.map((p, i) => <p style={`--i:${i}`}>{p}</p>)}
+					{bio.map((p, i) => (
+						<p style={`--i:${i}`}>
+							{p.split(/(Jade(?:'s)?)/).map((part) => (/^Jade/.test(part) ? <span class="name">{part}</span> : part))}
+						</p>
+					))}
 				</div>
 
 				{
@@ -93,7 +98,9 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 												<span class="year">{e.year}</span>
 												<div>
 													{e.title && <span class="title">{e.title}</span>}
-													<span>{e.text}</span>
+													<span>
+														{e.text.split(place).map((part, i) => (i % 2 ? <span class="place">{part}</span> : part))}
+													</span>
 													{e.detail && (
 														<>
 															<button class="credits-open" type="button" aria-haspopup="dialog" data-credits>
@@ -106,7 +113,7 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 																	<div class="roll">
 																		<p class="show">{e.title}</p>
 																		<ul>
-																			{e.detail.split(', ').map((artist) => <li>{artist}</li>)}
+																			{e.detail.split(', ').map((artist) => (artist === 'Jade Vega' ? <li class="self">{artist}</li> : <li>{artist}</li>))}
 																		</ul>
 																	</div>
 																</div>
@@ -140,13 +147,15 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 
 		/*
 		 * Arriving from another page, the page itself is still fading in when this runs, so the
-		 * portrait and words wait for that to end instead of developing unseen behind it.
+		 * words wait for that to end instead of surfacing unseen behind it.
 		 */
 		const arriving = [...document.querySelectorAll<HTMLElement>('[data-arrive]')].flatMap((element) =>
 			element.getAnimations({ subtree: true }),
 		);
 		const changing = (document as Document & { activeViewTransition?: ViewTransition }).activeViewTransition;
-		changing?.ready
+		// From the work page the parts slide in (motion.ts) and the page is not fading, so the words start at once.
+		const sliding = changing && document.documentElement.classList.contains('to-about');
+		if (!sliding) changing?.ready
 			.then(() => {
 				const left = document
 					.getAnimations()
@@ -231,7 +240,9 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 		 * The text changes like waking from a dream: the old section drifts out of focus and
 		 * away, then the new one surfaces line by line, blurred, and sharpens until it can be read.
 		 */
-		const panelOf = (tab: HTMLButtonElement) => document.getElementById(tab.getAttribute('aria-controls')!)!;
+		// Found once, so a tab always reaches its own panel, even on a page that has since been left.
+		const panels = new Map(tabs.map((tab) => [tab, document.getElementById(tab.getAttribute('aria-controls')!)!]));
+		const panelOf = (tab: HTMLButtonElement) => panels.get(tab)!;
 		let drift: Animation | undefined;
 		let surfacing: Animation[] = [];
 		let switching = 0;
@@ -308,7 +319,7 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 		const leaving = new AbortController();
 		const { signal } = leaving;
 		document.addEventListener('astro:before-swap', () => leaving.abort(), { once: true });
-		picker.addEventListener('click', () => setListed(!isListed()));
+		picker.addEventListener('click', () => setListed(!isListed()), { signal });
 		document.addEventListener('keydown', (event) => event.key === 'Escape' && setListed(false), { signal });
 		document.addEventListener('click', (event) => !row.contains(event.target as Node) && setListed(false), { signal });
 
@@ -318,7 +329,7 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 				// Shut at once rather than rolled up, so only the text is moving.
 				tab.parentElement!.getAnimations().forEach((animation) => animation.finish());
 				open(tab);
-			});
+			}, { signal });
 			tab.addEventListener('keydown', (event) => {
 				if (isListed()) {
 					// In the list the arrows only move between names; Enter chooses.
@@ -335,7 +346,7 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 				const next = tabs[(to + tabs.length) % tabs.length];
 				open(next);
 				next.focus();
-			});
+			}, { signal });
 		});
 
 		/*
@@ -512,6 +523,10 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 	.bio p:last-child {
 		margin-bottom: 0;
 	}
+	/* Her name in pink wherever the bio mentions her. */
+	.bio .name {
+		color: var(--accent);
+	}
 
 	section + section {
 		margin-top: 1.25rem;
@@ -533,7 +548,12 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 		padding: 0.35rem 0;
 	}
 	.year {
-		color: var(--muted);
+		color: var(--lilac);
+	}
+	.place {
+		color: var(--mist);
+	}
+	.year {
 		font-variant-numeric: tabular-nums;
 	}
 	.title {
@@ -566,15 +586,17 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 	}
 	/* Switches on like an old television: a bright line that opens into the picture. */
 	.credits {
-		width: min(36rem, 100vw - 2 * var(--gutter));
-		height: min(34rem, 80dvh);
+		/* Its height, which the roll below also needs. */
+		--tall: min(24rem, 70dvh);
+		width: min(26rem, 100vw - 2 * var(--gutter));
+		height: var(--tall);
 		max-width: none;
 		max-height: none;
 		padding: 0;
 		border: 1px solid var(--rule);
 		background: #000;
 		color: var(--strong);
-		font-size: 1rem;
+		font-size: 0.9375rem;
 		text-align: center;
 	}
 	.credits[open] {
@@ -597,7 +619,7 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 		/* Solid, so the names pass behind it. */
 		background: #000;
 		font-family: var(--display);
-		font-size: 1.375rem;
+		font-size: 1.25rem;
 		line-height: 1;
 		letter-spacing: 0.06em;
 		color: var(--strong);
@@ -630,16 +652,16 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 		}
 	}
 	.roll {
-		padding: 3.25rem 1rem 2rem;
+		padding: 2.75rem 1rem 1.5rem;
 	}
 	/* A screen's height of nothing before and after, so the names rise in and out of it. */
 	.screen:global(.rolling) .roll {
-		padding-block: min(34rem, 80dvh);
+		padding-block: var(--tall);
 	}
 	.show {
-		margin: 0 0 1.25rem;
+		margin: 0 0 1rem;
 		font-family: var(--display);
-		font-size: 2rem;
+		font-size: 1.625rem;
 		line-height: 1.1;
 		letter-spacing: 0.04em;
 		color: var(--blossom);
@@ -649,6 +671,10 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 		padding: 0;
 		line-height: 1.9;
 	}
+	/* Her own name among the artists she showed with. */
+	.roll .self {
+		color: var(--accent);
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.credits[open] {
 			animation: none;
@@ -656,19 +682,22 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 	}
 
 	/*
-	 * Arriving: the portrait develops like a print in a darkroom tray, from black through
-	 * a pale, colourless image to its full colour. The tabs and then the bio, one paragraph
-	 * at a time, surface out of a blur, the same way the text does when another tab is chosen.
+	 * Arriving: the tabs and then the bio, one paragraph at a time, surface out of a blur,
+	 * the same way the text does when another tab is chosen. The portrait is simply there.
 	 */
-	@keyframes develop {
+	/* A point first, then the line. */
+	@keyframes rule-down {
 		0% {
-			filter: brightness(0) contrast(1.5) saturate(0);
+			opacity: 0;
+			scale: 1 0;
 		}
-		45% {
-			filter: brightness(0.75) contrast(1.2) saturate(0.15);
+		12% {
+			opacity: 1;
+			scale: 1 0.004;
 		}
 		100% {
-			filter: brightness(1) contrast(1) saturate(1);
+			opacity: 1;
+			scale: 1 1;
 		}
 	}
 	@keyframes surface {
@@ -685,13 +714,10 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 			filter: blur(0);
 		}
 	}
-	.about[data-arrived] :is(.portrait, .tab-row, .bio p) {
+	.about[data-arrived] :is(.tab-row, .bio p) {
 		animation: none !important;
 	}
 	@media (prefers-reduced-motion: no-preference) {
-		.portrait {
-			animation: develop 1.8s cubic-bezier(0.35, 0.1, 0.3, 1) backwards;
-		}
 		.tab-row {
 			animation: surface 0.8s cubic-bezier(0.2, 0.6, 0.3, 1) 0.45s backwards;
 		}
@@ -726,6 +752,27 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 		}
 		.portrait {
 			height: 100%;
+		}
+		/*
+		 * The bar's pink line carries on down the portrait's edge: a point appears where it
+		 * meets the bar and draws down to the bottom. Coming from the work page, motion.ts
+		 * starts it as the portrait begins to fade in, so it is drawn before the portrait is.
+		 */
+		.photo::after {
+			content: '';
+			position: absolute;
+			top: 0;
+			right: 0;
+			width: 1px;
+			height: 100%;
+			background: var(--rule);
+			transform-origin: top;
+			pointer-events: none;
+		}
+		@media (prefers-reduced-motion: no-preference) {
+			.photo::after {
+				animation: rule-down 0.6s cubic-bezier(0.65, 0, 0.35, 1) 0.15s both;
+			}
 		}
 		.tab-row {
 			margin-bottom: 0.7rem;

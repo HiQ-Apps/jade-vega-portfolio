@@ -24,6 +24,10 @@
 	--strong: #fff;
 	--muted: #b3a1b1;
 	--blossom: #f483e0;
+	/* Dream pastels beside the pink, for the about page: moonlit lilac for years, and a
+	   misty sky blue for places. */
+	--lilac: #cbbaf7;
+	--mist: #a6d8ea;
 	--accent: var(--blossom);
 	--link: #aab6ff;
 	--focus: #dfe866;
@@ -289,6 +293,26 @@ html.hero-shift::view-transition-group(play-arrow) {
 	animation-delay: 0.3s;
 	animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
 }
+/*
+ * Left paused: the two bars make the trip to the bar's own pause, on the other page's link,
+ * settling into it as they land. Then the triangle fades in beside the page that opened.
+ */
+html.hero-shift.from-paused::view-transition-old(play-arrow),
+html.hero-shift.from-paused::view-transition-new(play-arrow) {
+	animation-duration: 0.2s !important;
+	animation-delay: 0.7s !important;
+}
+::view-transition-group(play-mark) {
+	z-index: 3;
+}
+html.hero-shift.from-paused::view-transition-new(play-mark) {
+	animation: mark-in 0.35s 0.9s ease-out both !important;
+}
+@keyframes mark-in {
+	from {
+		opacity: 0;
+	}
+}
 
 /*
  * Returning home is the same three beats backwards:
@@ -364,39 +388,97 @@ html.hero-shift.from-inside::view-transition-group(play-arrow) {
 }
 
 /*
- * Work <-> about (motion.ts adds .page-shift): the page dims to black like the end of a reel,
- * and the next one develops out of the dark, the way the portrait does on the about page.
+ * Work <-> about (motion.ts adds .page-shift and .to-about or .to-work). The pages trade places
+ * part by part: each slides off through the screen edge nearest to it, and once they are all
+ * gone the next page's parts slide in through theirs. Her portrait fades instead. Here the parts get their names; motion.ts moves them.
  * The bar stays where it is; only the pink moves from one link to the other.
  */
 @media (prefers-reduced-motion: no-preference) {
-	html.page-shift::view-transition-old(page-content) {
-		animation: reel-out 0.26s ease-in both;
+	html.page-shift .reel .media {
+		view-transition-name: shift-media;
 	}
-	html.page-shift::view-transition-new(page-content) {
-		animation: reel-in 0.75s 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+	html.page-shift .reel .viewer {
+		view-transition-name: shift-viewer;
 	}
-	/* The about page brings itself in, so its picture just waits under the fade. */
-	html.page-shift.to-about::view-transition-new(page-content) {
+	html.page-shift .reel .grid {
+		view-transition-name: shift-grid;
+	}
+	html.page-shift .reel .strip {
+		view-transition-name: shift-strip;
+	}
+	html.page-shift .about .text {
+		view-transition-name: shift-text;
+	}
+	html.page-shift .about .tab-row {
+		view-transition-name: shift-tabs;
+	}
+	html.page-shift .about .portrait {
+		view-transition-name: shift-portrait;
+	}
+	html.page-shift :is(.reel :is(.media, .viewer, .grid, .strip), .about :is(.text, .tab-row, .portrait)) {
+		view-transition-class: shift;
+	}
+	/* Each part slides at full strength, never fading. */
+	/*
+	 * The bar is the new page's at once, not a cross-fade of the two, so its play and pause
+	 * marks can be seen turning into each other (Base.astro). Not when the phone menu is
+	 * rolling up, which has its own way out.
+	 */
+	html.page-shift:not(.menu-shut)::view-transition-old(site-header) {
+		display: none;
+	}
+	html.page-shift:not(.menu-shut)::view-transition-new(site-header) {
 		animation: none;
 	}
+	/*
+	 * The stars in the dark between the two pages (motion.ts). They have a layer of their own
+	 * so they can be seen moving, under the bar and under everything that slides in.
+	 */
+	.dream {
+		position: fixed;
+		inset: 0;
+		z-index: 5;
+		pointer-events: none;
+		view-transition-name: dream;
+	}
+	.dream i {
+		position: absolute;
+		opacity: 0;
+		background: currentColor;
+		/* A four-pointed star. */
+		clip-path: polygon(50% 0, 59% 41%, 100% 50%, 59% 59%, 50% 100%, 41% 59%, 0 50%, 41% 41%);
+	}
+	.dream .speck {
+		border-radius: 50%;
+		clip-path: none;
+	}
+	::view-transition-new(dream) {
+		animation: none;
+		mix-blend-mode: normal;
+	}
+	html.page-shift::view-transition-group(*.shift),
+	html.page-shift::view-transition-group(page-content) {
+		z-index: 1;
+	}
+	html.page-shift::view-transition-group(site-header) {
+		z-index: 2;
+	}
+	html.page-shift::view-transition-group(*.shift),
+	html.page-shift::view-transition-old(*.shift),
+	html.page-shift::view-transition-new(*.shift),
 	html.page-shift::view-transition-group(page-content) {
 		animation: none;
 	}
-}
-@keyframes reel-out {
-	to {
-		opacity: 0;
-		filter: brightness(0.2) contrast(1.4) saturate(0.3);
-	}
-}
-@keyframes reel-in {
-	from {
-		opacity: 0;
-		filter: brightness(0) contrast(1.5) saturate(0);
-	}
-	45% {
+	html.page-shift::view-transition-old(*.shift),
+	html.page-shift::view-transition-new(*.shift) {
+		mix-blend-mode: normal;
 		opacity: 1;
-		filter: brightness(0.75) contrast(1.2) saturate(0.15);
+	}
+	/* What is left of the page between the parts fades, timed by motion.ts. */
+	html.page-shift::view-transition-old(page-content),
+	html.page-shift::view-transition-new(page-content) {
+		animation: none;
+		mix-blend-mode: normal;
 	}
 }
 
@@ -527,4 +609,87 @@ html.view-shift::view-transition-new(root) {
  */
 html:has(body.has-header) {
 	scrollbar-gutter: stable;
+}
+
+/*
+ * The scrollbar as a strip of film: a row of faint sprocket holes down the black, and a slim
+ * pink playhead that runs along it, lilac under the mouse and white while held.
+ * Firefox draws only the two colours; the rest is for Chrome, Edge and Safari.
+ */
+@supports not selector(::-webkit-scrollbar) {
+	html {
+		scrollbar-color: var(--accent) var(--bg);
+		scrollbar-width: thin;
+	}
+}
+::-webkit-scrollbar {
+	width: 12px;
+	height: 12px;
+}
+::-webkit-scrollbar-track {
+	background:
+		linear-gradient(rgb(255 255 255 / 0.13) 0 4px, transparent 0) center top / 4px 12px repeat-y,
+		var(--bg);
+}
+::-webkit-scrollbar-track:horizontal {
+	background:
+		linear-gradient(90deg, rgb(255 255 255 / 0.13) 0 4px, transparent 0) left center / 12px 4px repeat-x,
+		var(--bg);
+}
+::-webkit-scrollbar-thumb {
+	min-height: 3rem;
+	border: 3px solid transparent;
+	border-radius: 999px;
+	background: var(--accent) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+	background-color: var(--lilac);
+}
+::-webkit-scrollbar-thumb:active {
+	background-color: var(--strong);
+}
+::-webkit-scrollbar-corner {
+	background: var(--bg);
+}
+
+/*
+ * Motion turned down: a change of page never moves anything or lays one page over the other.
+ * The old page fades out, then the new one fades in. Between inner pages the bar stays put.
+ */
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(*) {
+		animation: none !important;
+	}
+	::view-transition-old(*) {
+		animation: calm-out 0.14s ease-in both !important;
+	}
+	::view-transition-new(*) {
+		animation: calm-in 0.16s 0.14s ease-out both !important;
+	}
+	html:not(.calm-hero)::view-transition-old(site-header),
+	html:not(.calm-hero)::view-transition-old(wordmark),
+	html:not(.calm-hero)::view-transition-old(nav-rule),
+	html:not(.calm-hero)::view-transition-old(nav-work),
+	html:not(.calm-hero)::view-transition-old(nav-about),
+	html:not(.calm-hero)::view-transition-old(nav-contact) {
+		display: none;
+	}
+	html:not(.calm-hero)::view-transition-new(site-header),
+	html:not(.calm-hero)::view-transition-new(wordmark),
+	html:not(.calm-hero)::view-transition-new(nav-rule),
+	html:not(.calm-hero)::view-transition-new(nav-work),
+	html:not(.calm-hero)::view-transition-new(nav-about),
+	html:not(.calm-hero)::view-transition-new(nav-contact) {
+		animation: none !important;
+	}
+}
+@keyframes calm-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes calm-in {
+	from {
+		opacity: 0;
+	}
 }

@@ -97,19 +97,37 @@ const inWork = path.startsWith('/work');
 						<ul>
 							<li>
 								<a href="/work" aria-current={inWork ? 'page' : undefined}>
-									<span class="arrow" aria-hidden="true" />
+									{/* Pause bars or play triangle, drawn as lines so one can turn into the other. */}
+									<svg class="arrow" viewBox="0 0 8 12" aria-hidden="true">
+										<polygon class="fill" points="1,1 1,11 6,6" />
+										<line x1="1" y1="1" x2="1" y2="11" />
+										<line class="right" x1="6.5" y1="1" x2="6.5" y2="11" />
+										<line class="leg" x1="1" y1="11" x2="6" y2="6" />
+									</svg>
 									<span data-shift="work">work</span>
 								</a>
 							</li>
 							<li>
 								<a href="/about" aria-current={current('/about')}>
-									<span class="arrow" aria-hidden="true" />
+									{/* Pause bars or play triangle, drawn as lines so one can turn into the other. */}
+									<svg class="arrow" viewBox="0 0 8 12" aria-hidden="true">
+										<polygon class="fill" points="1,1 1,11 6,6" />
+										<line x1="1" y1="1" x2="1" y2="11" />
+										<line class="right" x1="6.5" y1="1" x2="6.5" y2="11" />
+										<line class="leg" x1="1" y1="11" x2="6" y2="6" />
+									</svg>
 									<span data-shift="about">about</span>
 								</a>
 							</li>
 							<li>
 								<button type="button" popovertarget="contact">
-									<span class="arrow" aria-hidden="true" />
+									{/* Pause bars or play triangle, drawn as lines so one can turn into the other. */}
+									<svg class="arrow" viewBox="0 0 8 12" aria-hidden="true">
+										<polygon class="fill" points="1,1 1,11 6,6" />
+										<line x1="1" y1="1" x2="1" y2="11" />
+										<line class="right" x1="6.5" y1="1" x2="6.5" y2="11" />
+										<line class="leg" x1="1" y1="11" x2="6" y2="6" />
+									</svg>
 									<span data-shift="contact">contact</span>
 								</button>
 							</li>
@@ -157,6 +175,7 @@ const inWork = path.startsWith('/work');
 
 <script>
 	import '../scripts/motion';
+	import '../scripts/magnet';
 
 	// The hamburger menu on phones and tablets.
 	document.addEventListener('astro:page-load', () => {
@@ -388,17 +407,138 @@ const inWork = path.startsWith('/work');
 		.directory :is(a, button) {
 			font-size: clamp(1.375rem, 3.2vw, 1.75rem);
 		}
-		/* The play triangle from the home page's tape readout marks the page you are on. */
+		/*
+		 * The play triangle from the home page's tape readout marks the page you are on, and the
+		 * other page waits on pause. Both are the same few lines: two upright bars, of which the
+		 * right one can tilt over to be the triangle's top edge, a third leg that closes the
+		 * triangle from below, and a fill.
+		 */
 		.arrow {
+			--tilted: translate(-5.5px, 0) rotate(-45deg) scaleY(0.7071);
+			/* The third leg's length, and how far to pull it back so not even its rounded end shows. */
+			--leg: 7.2;
+			--leg-away: 8.6;
 			display: block;
+			flex: none;
+			width: 0.5rem;
+			height: 0.75rem;
 			margin-right: 0.5rem;
-			border-left: 0.5rem solid currentColor;
-			border-block: 0.33rem solid transparent;
+			overflow: visible;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2;
+			stroke-linecap: round;
 			opacity: 0;
 		}
+		.arrow .right {
+			transform-box: view-box;
+			transform-origin: 6.5px 1px;
+		}
+		.arrow .leg {
+			stroke-dasharray: var(--leg) 20;
+			stroke-dashoffset: var(--leg-away);
+		}
+		.arrow .fill {
+			fill: currentColor;
+			stroke: none;
+			opacity: 0;
+		}
+		/* Play. */
 		.directory a[aria-current='page'] .arrow {
 			opacity: 1;
 			view-transition-name: play-arrow;
+		}
+		.directory a[aria-current='page'] .arrow .right {
+			transform: var(--tilted);
+		}
+		.directory a[aria-current='page'] .arrow .leg {
+			stroke-dashoffset: 0;
+		}
+		.directory a[aria-current='page'] .arrow .fill {
+			opacity: 1;
+		}
+		/* Pause, on the other page's link. Not where no page is current, as on the "not found" page. */
+		.directory ul:has(a[aria-current='page']) a:not([aria-current='page']) .arrow {
+			opacity: 1;
+		}
+		/*
+		 * Arriving from a paused home page: its pause bars land on this bar's pause, and the
+		 * triangle fades in by itself once they have (global.css).
+		 */
+		:global(html.from-paused) .directory ul:has(a[aria-current='page']) a:not([aria-current='page']) .arrow {
+			view-transition-name: play-arrow;
+		}
+		:global(html.from-paused) .directory a[aria-current='page'] .arrow {
+			view-transition-name: play-mark;
+		}
+
+		/*
+		 * Work <-> about: each mark turns into the other where it stands. On the page being opened,
+		 * the right bar tilts over, a new leg rises to meet it, and the triangle fills with pink.
+		 * On the page being left, the pink drains, a leg draws back, and the tilted one stands up
+		 * again as the second bar.
+		 */
+		:global(html.page-shift) .directory a[aria-current='page'] .arrow {
+			view-transition-name: none;
+		}
+		@media (prefers-reduced-motion: no-preference) {
+			:global(html.page-arrived) .directory a[aria-current='page'] .arrow {
+				animation: mark-pink 0.25s 0.6s ease-out backwards;
+			}
+			:global(html.page-arrived) .directory a[aria-current='page'] .arrow .right {
+				animation: mark-tilt 0.32s 0.1s cubic-bezier(0.5, 0, 0.2, 1) backwards;
+			}
+			:global(html.page-arrived) .directory a[aria-current='page'] .arrow .leg {
+				animation: mark-leg 0.26s 0.34s ease-out backwards;
+			}
+			:global(html.page-arrived) .directory a[aria-current='page'] .arrow .fill {
+				animation: mark-fill 0.25s 0.6s ease-out backwards;
+			}
+			:global(html.page-arrived) .directory a:not([aria-current='page']) .arrow {
+				animation: mark-pink 0.2s 0.1s ease-in reverse both;
+			}
+			:global(html.page-arrived) .directory a:not([aria-current='page']) .arrow .fill {
+				animation: mark-fill 0.2s 0.1s ease-in reverse both;
+			}
+			:global(html.page-arrived) .directory a:not([aria-current='page']) .arrow .leg {
+				animation: mark-leg 0.22s 0.3s ease-in reverse both;
+			}
+			:global(html.page-arrived) .directory a:not([aria-current='page']) .arrow .right {
+				animation: mark-tilt 0.36s 0.48s cubic-bezier(0.5, 0, 0.2, 1) reverse both;
+			}
+		}
+		/* Each runs forwards for pause to play, and backwards for play to pause. */
+		@keyframes mark-tilt {
+			from {
+				transform: none;
+			}
+			to {
+				transform: var(--tilted);
+			}
+		}
+		@keyframes mark-leg {
+			from {
+				stroke-dashoffset: var(--leg-away);
+			}
+			to {
+				stroke-dashoffset: 0;
+			}
+		}
+		@keyframes mark-fill {
+			from {
+				opacity: 0;
+			}
+			to {
+				opacity: 1;
+			}
+		}
+		@keyframes mark-pink {
+			from {
+				color: var(--strong);
+			}
+			to {
+				color: var(--accent);
+			}
 		}
 	}
 
