@@ -13,8 +13,8 @@ export const cv: { heading: string; entries: Entry[] }[] = [
 	{
 		heading: 'Education',
 		entries: [
-			{ year: '2021–2023', text: 'B.A., Studio Arts, Museum Studies, University of California, Davis' },
-			{ year: '2018–2021', text: 'A.A., Studio Arts, Solano Community College' },
+			{ year: '2021–2023', title: 'B.A., Studio Arts, Museum Studies', text: 'University of California, Davis' },
+			{ year: '2018–2021', title: 'A.A., Studio Arts', text: 'Solano Community College' },
 		],
 	},
 	{
@@ -60,8 +60,8 @@ export const cv: { heading: string; entries: Entry[] }[] = [
 	{
 		heading: 'Awards',
 		entries: [
-			{ year: '2023', text: 'Artist Department Citation Award, University of California, Davis' },
-			{ year: '2020', text: 'Artist Grant, Solano Community College' },
+			{ year: '2023', title: 'Artist Department Citation Award', text: 'University of California, Davis' },
+			{ year: '2020', title: 'Artist Grant', text: 'Solano Community College' },
 		],
 	},
 ];

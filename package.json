@@ -9,13 +9,18 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "trim": "node scripts/trim-margins.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",
     "@fontsource/courier-prime": "^5.3.1",
+    "@fontsource/pirata-one": "^5.3.1",
     "@fontsource/vt323": "^5.3.1",
     "astro": "^7.5.2",
     "gsap": "^3.15.1"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6"
   }
 }

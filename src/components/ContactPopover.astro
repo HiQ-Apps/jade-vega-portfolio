@@ -54,15 +54,29 @@ const rows = [
 			const list = (button.closest('ul') ?? button).getBoundingClientRect();
 			const onRight = at.left + at.width / 2 > clientWidth / 2;
 			const below = at.top < clientHeight / 2;
-			const bar = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+			// Clear of the bar, and of the phone menu when that is open.
+			const above =
+				document.querySelector('.site-header[data-open] .directory') ?? document.querySelector('.site-header');
+			const edge = above?.getBoundingClientRect().bottom ?? 0;
 			const gap = 12;
+			popover.style.setProperty('--rolled', below ? 'inset(0 0 100%)' : 'inset(100% 0 0)');
 			Object.assign(popover.style, {
 				margin: '0',
-				top: below ? `${Math.max(at.bottom, bar) + gap}px` : 'auto',
+				top: below ? `${Math.max(at.bottom, edge) + gap}px` : 'auto',
 				bottom: below ? 'auto' : `${window.innerHeight - list.top + gap}px`,
 				left: onRight ? 'auto' : `${at.left}px`,
 				right: onRight ? `${clientWidth - at.right}px` : 'auto',
 			});
+		});
+
+		// On a very short screen, or zoomed far in, there may not be room on that side.
+		popover.addEventListener('toggle', (event) => {
+			if ((event as ToggleEvent).newState !== 'open') return;
+			const { top, bottom, height } = popover.getBoundingClientRect();
+			const margin = 8;
+			if (top >= margin && bottom <= window.innerHeight - margin) return;
+			const fitted = Math.max(margin, Math.min(top, window.innerHeight - margin - height));
+			Object.assign(popover.style, { top: `${fitted}px`, bottom: 'auto' });
 		});
 
 		// Copy button: the icon turns into a tick for a moment.
@@ -97,16 +111,18 @@ const rows = [
 <style>
 	.contact {
 		max-width: calc(100vw - 2 * var(--gutter));
+		max-height: calc(100dvh - 1rem);
 		padding: 1.25rem 1.5rem;
 		border: 1px solid var(--rule);
 		background: var(--bg);
 		color: var(--fg);
-		opacity: 1;
-		transition: opacity 0.18s ease;
+		/* Unrolls from the side nearest its button, solid throughout, like the menus. */
+		clip-path: inset(0);
+		transition: clip-path 0.22s ease-out;
 	}
 	@starting-style {
 		.contact:popover-open {
-			opacity: 0;
+			clip-path: var(--rolled, inset(0 0 100%));
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

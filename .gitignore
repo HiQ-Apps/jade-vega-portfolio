@@ -22,3 +22,6 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# untrimmed source pictures, kept locally by scripts/trim-margins.mjs
+originals/

@@ -1,14 +1,14 @@
 ---
-import { Image } from 'astro:assets';
+import { getImage, Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import portrait from '../assets/about-portrait.png';
 import { bio, cv } from '../data/cv';
+import { artist, artistId } from '../data/schema';
 
 // The CV is split over a few short panels so each one fits on the screen beside the portrait.
 const groups = [
 	{ name: 'exhibitions', headings: ['Solo exhibitions', 'Group exhibitions', 'Special projects'] },
-	{ name: 'curatorial', headings: ['Curatorial'] },
-	{ name: 'education', headings: ['Education', 'Awards'] },
+	{ name: 'experience', headings: ['Education', 'Curatorial', 'Awards'] },
 ].map((g) => ({ ...g, sections: cv.filter((s) => g.headings.includes(s.heading)) }));
 
 // Anything added to cv.ts needs a home here, or it would silently go missing.
@@ -16,49 +16,71 @@ const placed = groups.flatMap((g) => g.headings);
 const missing = cv.filter((s) => !placed.includes(s.heading)).map((s) => s.heading);
 if (missing.length) throw new Error(`Add to a panel in about.astro: ${missing.join(', ')}`);
 
+const photo = await getImage({ src: portrait, width: 1200, format: 'jpg' });
+const schema = [
+	{ '@type': 'ProfilePage', name: 'About Jade Vega', mainEntity: { '@id': artistId } },
+	artist(new URL(photo.src, Astro.site).href),
+];
+
 const tabs = ['bio', ...groups.map((g) => g.name)];
 ---
 
-<Base title="about" footer={false}>
+<Base
+	title="About the artist"
+	description="About Jade Vega, a visual artist working in printmaking, painting, sculpture and artist books: her bio, exhibitions, curatorial work and education."
+	footer={false}
+	schema={schema}
+	preview={{ src: portrait, alt: 'Jade Vega standing in a gallery, with prints hung on the walls behind her', position: 'attention' }}
+>
 	<h1 class="visually-hidden">about</h1>
 	<div class="about">
 		<div class="split">
 			<div class="photo">
+				{/* The photo fills its space by height when that is tall and narrow, so sizes counts the height too. */}
 				<Image
+					data-arrive
 					class="portrait"
 					src={portrait}
 					alt="Jade Vega standing in a gallery, with prints hung on the walls behind her"
-					widths={[480, 800, 1200, 1600]}
-					sizes="(min-width: 44rem) 42vw, 100vw"
+					widths={[480, 800, 1200, 1600, 2038]}
+					quality={90}
+					sizes="(min-width: 44rem) max(42vw, 75vh), max(100vw, 39vh)"
 					loading="eager"
+					fetchpriority="high"
 				/>
 			</div>
 
 			<div class="text" data-about>
-				<div class="tabs" role="tablist" aria-label="About Jade">
-					{
-						tabs.map((name, i) => (
-							<button
-								type="button"
-								role="tab"
-								id={`tab-${name}`}
-								aria-controls={`panel-${name}`}
-								aria-selected={i === 0 ? 'true' : 'false'}
-								tabindex={i === 0 ? 0 : -1}
-							>
-								{name}
-							</button>
-						))
-					}
+				<div class="tab-row" data-tab-row data-arrive>
+					{/* Very small screens only: shows the current section and opens the list of the others. */}
+					<button class="picker" type="button" aria-expanded="false" aria-controls="about-tabs" data-picker>
+						<span data-picked>{tabs[0]}</span>
+					</button>
+					<div class="tabs" id="about-tabs" role="tablist" aria-label="About Jade">
+						{
+							tabs.map((name, i) => (
+								<button
+									type="button"
+									role="tab"
+									id={`tab-${name}`}
+									aria-controls={`panel-${name}`}
+									aria-selected={i === 0 ? 'true' : 'false'}
+									tabindex={i === 0 ? 0 : -1}
+								>
+									{name}
+								</button>
+							))
+						}
+					</div>
 				</div>
 
-				<div class="bio" role="tabpanel" id="panel-bio" aria-labelledby="tab-bio">
-					{bio.map((p) => <p>{p}</p>)}
+				<div class="bio" role="tabpanel" id="panel-bio" aria-labelledby="tab-bio" tabindex="0" data-arrive>
+					{bio.map((p, i) => <p style={`--i:${i}`}>{p}</p>)}
 				</div>
 
 				{
 					groups.map((g) => (
-						<div role="tabpanel" id={`panel-${g.name}`} aria-labelledby={`tab-${g.name}`} hidden>
+						<div role="tabpanel" id={`panel-${g.name}`} aria-labelledby={`tab-${g.name}`} tabindex="0" hidden>
 							{g.sections.map((section) => (
 								<section>
 									{/* A heading that only repeats the tab is left for screen readers. */}
@@ -73,10 +95,23 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 													{e.title && <span class="title">{e.title}</span>}
 													<span>{e.text}</span>
 													{e.detail && (
-														<details class="detail">
-															<summary>{e.detailLabel}</summary>
-															<p>{e.detail}</p>
-														</details>
+														<>
+															<button class="credits-open" type="button" aria-haspopup="dialog" data-credits>
+																{e.detailLabel}
+															</button>
+															{/* The artists roll past like the credits at the end of a film. */}
+															<dialog class="credits" aria-label={`${e.title}: ${e.detailLabel}`}>
+																<button class="credits-close" type="button" data-close>close</button>
+																<div class="screen" tabindex="0" role="group" aria-label="Artists">
+																	<div class="roll">
+																		<p class="show">{e.title}</p>
+																		<ul>
+																			{e.detail.split(', ').map((artist) => <li>{artist}</li>)}
+																		</ul>
+																	</div>
+																</div>
+															</dialog>
+														</>
 													)}
 												</div>
 											</li>
@@ -90,7 +125,8 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 				<noscript>
 					<style is:inline>
 						[data-about] [role='tabpanel'][hidden] { display: block; margin-top: 2rem; }
-						[data-about] [role='tablist'] { display: none; }
+						[data-about] [data-tab-row], [data-about] .credits button, [data-about] .credits-open { display: none; }
+						[data-about] .credits { display: block; position: static; height: auto; margin: 0.5rem 0; }
 					</style>
 				</noscript>
 			</div>
@@ -102,22 +138,255 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 	document.addEventListener('astro:page-load', () => {
 		const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-about] [role="tab"]')];
 
-		const open = (chosen: HTMLButtonElement) =>
+		/*
+		 * Arriving from another page, the page itself is still fading in when this runs, so the
+		 * portrait and words wait for that to end instead of developing unseen behind it.
+		 */
+		const arriving = [...document.querySelectorAll<HTMLElement>('[data-arrive]')].flatMap((element) =>
+			element.getAnimations({ subtree: true }),
+		);
+		const changing = (document as Document & { activeViewTransition?: ViewTransition }).activeViewTransition;
+		changing?.ready
+			.then(() => {
+				const left = document
+					.getAnimations()
+					.filter((animation) => (animation.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition'))
+					.map((animation) => {
+						const timing = animation.effect!.getComputedTiming();
+						return Number(timing.endTime) - Number(timing.localTime ?? 0);
+					});
+				const wait = Math.max(0, ...left);
+				// Pushed back by however long they have run so far plus what is left of the change.
+				arriving.forEach((animation) => {
+					const delay = Number(animation.effect!.getTiming().delay ?? 0);
+					animation.effect!.updateTiming({ delay: delay + Number(animation.currentTime ?? 0) + wait });
+				});
+			})
+			.catch(() => {});
+		// The entrance plays once. A panel shown again would otherwise restart it, on top of the
+		// line-by-line fade a tab switch already gives it.
+		const about = document.querySelector<HTMLElement>('[data-about]')?.closest('.about');
+		const arrived = () => about?.setAttribute('data-arrived', '');
+		Promise.all(arriving.map((animation) => animation.finished)).then(arrived, () => {});
+
+		const row = document.querySelector<HTMLElement>('[data-tab-row]');
+		if (!row) return;
+		const picker = row.querySelector<HTMLButtonElement>('[data-picker]')!;
+		const picked = row.querySelector<HTMLElement>('[data-picked]')!;
+
+		/*
+		 * The pink travels along the row to the chosen name, colouring the letters it passes.
+		 * It is one pool of colour, seen through every name. The front runs ahead and the
+		 * back follows, with ripples along both that settle as it fills the new name.
+		 */
+		const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+		let moving: Animation[] = [];
+		const travel = (from: HTMLButtonElement, to: HTMLButtonElement) => {
+			// Measured before stopping the last move, so a quick second choice carries on from there.
+			const box = from.getBoundingClientRect();
+			const now = getComputedStyle(from);
+			const place = (name: string, rest: number) => {
+				const value = now.getPropertyValue(name);
+				return box.left + (moving.length && value.endsWith('px') ? parseFloat(value) : rest);
+			};
+			const start = { left: place('--pink-from', 0), right: place('--pink-to', box.width) };
+			const ripple = now.getPropertyValue('--ripple');
+			moving.forEach((animation) => animation.cancel());
+			moving = [];
+			if (from === to || calm.matches || !box.width) return;
+
+			const end = to.getBoundingClientRect();
+			const duration = 440;
+			const rightward = end.left > box.left;
+			const mine = tabs.flatMap((tab) => {
+				const { left } = tab.getBoundingClientRect();
+				const edge = (name: string, a: number, b: number, leads: boolean) =>
+					tab.animate(
+						{
+							[name]: [a, b, b].map((x) => `${x - left}px`),
+							offset: leads ? [0, 0.65, 1] : [0, 0.95, 1],
+							easing: leads ? 'cubic-bezier(0.3, 0.5, 0.3, 1)' : 'cubic-bezier(0.55, 0, 0.3, 1)',
+						},
+						{ duration },
+					);
+				const size = parseFloat(getComputedStyle(tab).fontSize);
+				return [
+					tab.animate(
+						{ '--ripple': [ripple, `${size * 0.75}px`, '0px'], offset: [0, 0.3, 1], easing: 'ease-in-out' },
+						{ duration },
+					),
+					tab.animate({ '--flow': ['0px', `${size * 1.3}px`] }, { duration, easing: 'ease-out' }),
+					edge('--pink-from', start.left, end.left, !rightward),
+					edge('--pink-to', start.right, end.right, rightward),
+				];
+			});
+			moving = mine;
+			Promise.all(mine.map((animation) => animation.finished)).then(
+				() => moving === mine && (moving = []),
+				() => {}, // Interrupted by another choice.
+			);
+		};
+
+		/*
+		 * The text changes like waking from a dream: the old section drifts out of focus and
+		 * away, then the new one surfaces line by line, blurred, and sharpens until it can be read.
+		 */
+		const panelOf = (tab: HTMLButtonElement) => document.getElementById(tab.getAttribute('aria-controls')!)!;
+		let drift: Animation | undefined;
+		let surfacing: Animation[] = [];
+		let switching = 0;
+
+		/** The lines of a panel, top to bottom: paragraphs, headings and entries (not the credits). */
+		const lines = (panel: HTMLElement) =>
+			[...panel.querySelectorAll<HTMLElement>(':scope > p, h2:not(.visually-hidden), li')].filter(
+				(line) => !line.closest('dialog'),
+			);
+
+		const roll = async (from: HTMLElement, to: HTMLElement) => {
+			const turn = ++switching;
+			arrived();
+			drift?.cancel();
+			surfacing.forEach((animation) => animation.cancel());
+			surfacing = [];
+			if (calm.matches) {
+				from.hidden = true;
+				to.hidden = false;
+				return;
+			}
+			if (!from.hidden) {
+				drift = from.animate(
+					{ opacity: [1, 0], filter: ['blur(0)', 'blur(6px)'] },
+					{ duration: 180, easing: 'ease-in', fill: 'forwards' },
+				);
+				await drift.finished.catch(() => {});
+				drift.cancel();
+				// Another tab was chosen meanwhile; that switch takes over.
+				if (turn !== switching) return;
+			}
+			from.hidden = true;
+			to.hidden = false;
+			// Line after line, top first, like a page coming into focus as the eye moves down it.
+			// The last lines start together, so a long list is never slow to finish.
+			surfacing = lines(to).map((line, i) =>
+				line.animate(
+					{ opacity: [0, 0.6, 1], filter: ['blur(10px)', 'blur(3px)', 'blur(0)'], offset: [0, 0.45, 1] },
+					{
+						duration: 650,
+						delay: Math.min(i, 9) * 45,
+						easing: 'cubic-bezier(0.2, 0.6, 0.3, 1)',
+						fill: 'backwards',
+					},
+				),
+			);
+		};
+
+		const open = (chosen: HTMLButtonElement) => {
+			const before = tabs.find((tab) => tab.ariaSelected === 'true') ?? chosen;
+			if (before === chosen) return;
+			travel(before, chosen);
+			tabs.filter((tab) => tab !== before && tab !== chosen).forEach((tab) => (panelOf(tab).hidden = true));
+			roll(panelOf(before), panelOf(chosen));
 			tabs.forEach((tab) => {
 				const on = tab === chosen;
 				tab.setAttribute('aria-selected', String(on));
 				tab.tabIndex = on ? 0 : -1;
-				document.getElementById(tab.getAttribute('aria-controls')!)!.hidden = !on;
 			});
+			picked.textContent = chosen.textContent!.trim();
+		};
+
+		// On very small screens the tabs are a dropdown.
+		const isListed = () => row.hasAttribute('data-open');
+		const setListed = (listed: boolean) => {
+			if (listed === isListed()) return;
+			// Choosing or dismissing hides the list, so the focus goes back to the button.
+			if (!listed && row.contains(document.activeElement)) picker.focus();
+			row.toggleAttribute('data-open', listed);
+			picker.setAttribute('aria-expanded', String(listed));
+			// In the list every name can be reached with the Tab key; in the row, only the current one.
+			tabs.forEach((tab) => (tab.tabIndex = listed || tab.ariaSelected === 'true' ? 0 : -1));
+		};
+		const leaving = new AbortController();
+		const { signal } = leaving;
+		document.addEventListener('astro:before-swap', () => leaving.abort(), { once: true });
+		picker.addEventListener('click', () => setListed(!isListed()));
+		document.addEventListener('keydown', (event) => event.key === 'Escape' && setListed(false), { signal });
+		document.addEventListener('click', (event) => !row.contains(event.target as Node) && setListed(false), { signal });
 
 		tabs.forEach((tab, i) => {
-			tab.addEventListener('click', () => open(tab));
+			tab.addEventListener('click', () => {
+				setListed(false);
+				// Shut at once rather than rolled up, so only the text is moving.
+				tab.parentElement!.getAnimations().forEach((animation) => animation.finish());
+				open(tab);
+			});
 			tab.addEventListener('keydown', (event) => {
-				const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-				if (!step) return;
-				const next = tabs[(i + step + tabs.length) % tabs.length];
+				if (isListed()) {
+					// In the list the arrows only move between names; Enter chooses.
+					const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+					if (!by) return;
+					event.preventDefault();
+					const others = tabs.filter((other) => other.ariaSelected !== 'true');
+					others[(others.indexOf(tab) + by + others.length) % others.length].focus();
+					return;
+				}
+				const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key];
+				if (to === undefined) return;
+				event.preventDefault();
+				const next = tabs[(to + tabs.length) % tabs.length];
 				open(next);
 				next.focus();
+			});
+		});
+
+		/*
+		 * Rolling credits. The screen is an ordinary scrolling box that moves by itself, so
+		 * it can also be scrolled by hand. It holds still while pointed at, touched or
+		 * focused, and never moves for people who ask for less motion.
+		 */
+		const SPEED = 26; // pixels a second
+		document.querySelectorAll<HTMLButtonElement>('[data-credits]').forEach((button) => {
+			const dialog = button.nextElementSibling as HTMLDialogElement;
+			const screen = dialog.querySelector<HTMLElement>('.screen')!;
+			let frame = 0;
+			let last = 0;
+			let at = 0;
+			let touchedUntil = 0;
+
+			const roll = (now: number) => {
+				if (!dialog.open || !screen.isConnected) return;
+				frame = requestAnimationFrame(roll);
+				const seconds = Math.min(0.1, (now - last) / 1000);
+				last = now;
+				const held = screen.matches(':hover, :focus-visible') || now < touchedUntil;
+				if (held || !screen.clientHeight) {
+					at = screen.scrollTop;
+					return;
+				}
+				at += SPEED * seconds;
+				if (at >= screen.scrollHeight - screen.clientHeight) at = 0;
+				screen.scrollTop = at;
+			};
+
+			screen.addEventListener('touchstart', () => (touchedUntil = Infinity), { passive: true });
+			const release = () => (touchedUntil = performance.now() + 2500);
+			screen.addEventListener('touchend', release);
+			screen.addEventListener('touchcancel', release);
+
+			button.addEventListener('click', () => {
+				dialog.showModal();
+				cancelAnimationFrame(frame);
+				if (calm.matches) return;
+				screen.classList.add('rolling');
+				// Starts with the title already on screen rather than on a blank one.
+				at = screen.scrollTop = screen.clientHeight * 0.65;
+				last = performance.now();
+				touchedUntil = 0;
+				frame = requestAnimationFrame(roll);
+			});
+			// The close button, or anywhere outside the screen. Escape works by itself.
+			dialog.addEventListener('click', (event) => {
+				const target = event.target as Element;
+				if (target === dialog || target.closest('[data-close]')) dialog.close();
 			});
 		});
 	});
@@ -128,7 +397,7 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 	 * The layout responds to the width of this block rather than the window.
 	 */
 	.about {
-		container-type: inline-size;
+		container: about / inline-size;
 	}
 	/* Narrow: the portrait runs edge to edge on top, with the text below it. */
 	.portrait {
@@ -141,26 +410,95 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 		padding: 1.5rem var(--gutter) 3rem;
 	}
 
+	/*
+	 * The names share one row and grow evenly with the space they have, staying larger than
+	 * the headings below. Where they would have to shrink to fit, they become a dropdown.
+	 */
+	.tab-row {
+		container: tabs / inline-size;
+		/* As wide as the text below, so the names are centred over it. */
+		max-width: 46rem;
+		position: relative;
+		z-index: 2;
+		margin-bottom: 1.25rem;
+	}
 	.tabs {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 1.5rem;
-		margin-bottom: 1.25rem;
+		justify-content: center;
+		gap: 0.25rem clamp(0.5rem, 4cqi, 1.5rem);
+		font-size: clamp(1.4375rem, 6.7cqi, 1.75rem);
 	}
-	.tabs button {
+	.tab-row button {
 		padding: 0.4rem 0;
 		border: 0;
 		background: none;
 		font-family: var(--display);
-		font-size: 1.5rem;
+		font-size: inherit;
 		line-height: 1;
-		letter-spacing: 0.06em;
+		letter-spacing: 0.03em;
 		color: var(--strong);
 		cursor: pointer;
 	}
-	.tabs button:hover,
-	.tabs button[aria-selected='true'] {
+	.tab-row .picker {
 		color: var(--accent);
+	}
+	/*
+	 * The letters are cut out of a white strip with a pool of pink in it, which the script
+	 * moves along the row when another name is chosen. --ripple is how far the wavy edges
+	 * reach, nothing at rest, and --flow runs the waves up one side and down the other.
+	 * The two wave pictures cannot read --accent, so their pink is written out: #f483e0.
+	 */
+	@property --ripple {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@property --flow {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@property --pink-from {
+		syntax: '<length-percentage>';
+		inherits: false;
+		initial-value: 0%;
+	}
+	@property --pink-to {
+		syntax: '<length-percentage>';
+		inherits: false;
+		initial-value: 0%;
+	}
+	.tabs button {
+		/* A little room at the sides, so no letter's edge is cut off. */
+		padding-inline: 0.1em;
+		margin-inline: -0.1em;
+		background:
+			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23f483e0' d='M0 0H50C110 17 110 33 50 50S-10 83 50 100H0Z'/%3E%3C/svg%3E")
+				calc(var(--pink-to) - 1px) var(--flow) / var(--ripple) 0.9em repeat-y,
+			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23f483e0' d='M100 0H50C110 17 110 33 50 50S-10 83 50 100H100Z'/%3E%3C/svg%3E")
+				calc(var(--pink-from) - var(--ripple) + 1px) calc(-1 * var(--flow)) / var(--ripple) 0.9em repeat-y,
+			linear-gradient(
+				to right,
+				transparent var(--pink-from),
+				var(--accent) var(--pink-from) var(--pink-to),
+				transparent var(--pink-to)
+			),
+			var(--strong);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+	.tabs button[aria-selected='true'] {
+		--pink-to: 100%;
+	}
+	/* Not pink on hover: the colour only arrives when the name is chosen. */
+	.tabs button:hover:not([aria-selected='true']) {
+		text-decoration: underline var(--accent) 1px;
+		text-underline-offset: 0.25em;
+	}
+	.picker {
+		display: none;
 	}
 
 	[role='tabpanel'] {
@@ -176,10 +514,11 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 	}
 
 	section + section {
-		margin-top: 1.5rem;
+		margin-top: 1.25rem;
 	}
 	h2 {
-		font-size: 1.25rem;
+		font-size: 1.375rem;
+		color: var(--accent);
 		margin-bottom: 0.4rem;
 	}
 	ul {
@@ -202,36 +541,164 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 		font-weight: 700;
 		color: var(--strong);
 	}
-	/* The long lists of exhibiting artists stay folded until asked for. */
-	.detail {
-		margin-top: 0.25rem;
-		font-size: 0.9375rem;
-		color: var(--muted);
-	}
-	.detail summary {
-		display: inline-flex;
+	/* The long lists of exhibiting artists open on a screen of their own. */
+	.credits-open {
+		display: flex;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 0.6rem;
+		margin-top: 0.15rem;
 		padding: 0.25rem 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		font-size: 0.9375rem;
 		color: var(--accent);
 		cursor: pointer;
-		list-style: none;
 	}
-	.detail summary::-webkit-details-marker {
-		display: none;
+	/* The site's play triangle: this one starts the credits. */
+	.credits-open::after {
+		content: '';
+		border-left: 0.5rem solid currentColor;
+		border-block: 0.33rem solid transparent;
 	}
-	.detail summary::after {
-		content: '+';
-		font-weight: 700;
-	}
-	.detail[open] summary::after {
-		content: '\2212';
-	}
-	.detail summary:hover {
+	.credits-open:hover {
 		color: var(--strong);
 	}
-	.detail p {
-		margin: 0.25rem 0 0;
+	/* Switches on like an old television: a bright line that opens into the picture. */
+	.credits {
+		width: min(36rem, 100vw - 2 * var(--gutter));
+		height: min(34rem, 80dvh);
+		max-width: none;
+		max-height: none;
+		padding: 0;
+		border: 1px solid var(--rule);
+		background: #000;
+		color: var(--strong);
+		font-size: 1rem;
+		text-align: center;
+	}
+	.credits[open] {
+		animation: switch-on 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+	}
+	.credits::backdrop {
+		background: rgb(0 0 0 / 0.8);
+	}
+	/* The page stays put behind it. */
+	:global(html:has(.credits[open])) {
+		overflow: hidden;
+	}
+	.credits-close {
+		position: absolute;
+		z-index: 1;
+		top: 0.4rem;
+		right: 0.6rem;
+		padding: 0.5rem;
+		border: 0;
+		/* Solid, so the names pass behind it. */
+		background: #000;
+		font-family: var(--display);
+		font-size: 1.375rem;
+		line-height: 1;
+		letter-spacing: 0.06em;
+		color: var(--strong);
+		cursor: pointer;
+	}
+	.credits-close:hover {
+		color: var(--accent);
+	}
+	.screen {
+		height: 100%;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: none;
+	}
+	.screen:focus-visible {
+		outline-offset: -3px;
+	}
+	.screen::-webkit-scrollbar {
+		display: none;
+	}
+	@keyframes switch-on {
+		0% {
+			clip-path: inset(49.5% 50%);
+		}
+		45% {
+			clip-path: inset(49.5% 0);
+		}
+		100% {
+			clip-path: inset(0);
+		}
+	}
+	.roll {
+		padding: 3.25rem 1rem 2rem;
+	}
+	/* A screen's height of nothing before and after, so the names rise in and out of it. */
+	.screen:global(.rolling) .roll {
+		padding-block: min(34rem, 80dvh);
+	}
+	.show {
+		margin: 0 0 1.25rem;
+		font-family: var(--display);
+		font-size: 2rem;
+		line-height: 1.1;
+		letter-spacing: 0.04em;
+		color: var(--blossom);
+	}
+	.roll li {
+		display: block;
+		padding: 0;
+		line-height: 1.9;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.credits[open] {
+			animation: none;
+		}
+	}
+
+	/*
+	 * Arriving: the portrait develops like a print in a darkroom tray, from black through
+	 * a pale, colourless image to its full colour. The tabs and then the bio, one paragraph
+	 * at a time, surface out of a blur, the same way the text does when another tab is chosen.
+	 */
+	@keyframes develop {
+		0% {
+			filter: brightness(0) contrast(1.5) saturate(0);
+		}
+		45% {
+			filter: brightness(0.75) contrast(1.2) saturate(0.15);
+		}
+		100% {
+			filter: brightness(1) contrast(1) saturate(1);
+		}
+	}
+	@keyframes surface {
+		0% {
+			opacity: 0;
+			filter: blur(10px);
+		}
+		45% {
+			opacity: 0.6;
+			filter: blur(3px);
+		}
+		100% {
+			opacity: 1;
+			filter: blur(0);
+		}
+	}
+	.about[data-arrived] :is(.portrait, .tab-row, .bio p) {
+		animation: none !important;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.portrait {
+			animation: develop 1.8s cubic-bezier(0.35, 0.1, 0.3, 1) backwards;
+		}
+		.tab-row {
+			animation: surface 0.8s cubic-bezier(0.2, 0.6, 0.3, 1) 0.45s backwards;
+		}
+		.bio p {
+			animation: surface 0.9s cubic-bezier(0.2, 0.6, 0.3, 1) backwards;
+			animation-delay: calc(0.75s + var(--i, 0) * 0.15s);
+		}
 	}
 
 	/* Very narrow: the year sits above its entry instead of beside it. */
@@ -260,23 +727,85 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 		.portrait {
 			height: 100%;
 		}
+		.tab-row {
+			margin-bottom: 0.7rem;
+		}
 		.text {
 			padding: clamp(1.25rem, 5svh, 3.5rem) clamp(1.75rem, 5cqi, 5rem);
 		}
 	}
-	/* Tablets: keeps the four names on one row. */
-	@container (min-width: 44rem) and (max-width: 67.99rem) {
+	/* Phones. */
+	@container about (max-width: 43.99rem) {
 		.tabs {
-			column-gap: 1rem;
+			/* The size the two-column layout starts from, so the names do not shrink when it does. */
+			font-size: 1.5rem;
 		}
-		.tabs button {
-			font-size: 1.25rem;
+		.tab-row button {
+			padding-block: 0.7rem;
+		}
+
+		/* Very small: no room for the row at that size, so it drops down from a button, as on the work page. */
+		@container tabs (max-width: 17.5rem) {
+			.tab-row .picker {
+				display: flex;
+				align-items: center;
+				gap: 0.6rem;
+				min-height: 2.75rem;
+				margin-inline: auto;
+				font-size: 1.5rem;
+			}
+			.picker::after {
+				content: '';
+				border-top: 0.5rem solid currentColor;
+				border-inline: 0.33rem solid transparent;
+				transition: rotate 0.2s ease;
+			}
+			.tab-row[data-open] .picker::after {
+				rotate: 180deg;
+			}
+			.tabs {
+				position: absolute;
+				inset: 100% calc(-1 * var(--gutter)) auto;
+				display: grid;
+				gap: 0;
+				padding: 0.25rem var(--gutter) 1rem;
+				background: var(--bg);
+				border-bottom: 1px solid var(--rule);
+				/* Unrolls rather than fades, so the page never shows through the words. */
+				visibility: hidden;
+				clip-path: inset(0 0 100%);
+				transition:
+					clip-path 0.22s ease-out,
+					visibility 0s 0.22s;
+			}
+			.tabs button {
+				min-height: 2.75rem;
+			}
+			/* The button above already shows the current one. */
+			.tabs button[aria-selected='true'] {
+				display: none;
+			}
+			.tab-row[data-open] .tabs {
+				visibility: visible;
+				clip-path: inset(0);
+				transition: clip-path 0.22s ease-out;
+			}
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tab-row .picker::after,
+		.tab-row .tabs,
+		.tab-row[data-open] .tabs {
+			transition: none !important;
 		}
 	}
 	/* With room, an exhibition takes a single line: year, title, place. */
 	@container (min-width: 68rem) {
+		/* One width for every year, so the sections line up, and room for "2021–2023" on one line. */
+		li {
+			grid-template-columns: 5.25rem minmax(0, 1fr);
+		}
 		.row {
-			grid-template-columns: 3.5rem minmax(0, 1fr);
 			font-size: 0.9375rem;
 		}
 		.row > div {
@@ -289,13 +818,16 @@ const tabs = ['bio', ...groups.map((g) => g.name)];
 	@media (min-width: 44rem) and (max-height: 48rem) {
 		[role='tabpanel'] {
 			font-size: 0.9375rem;
-			line-height: 1.55;
+			line-height: 1.45;
 		}
 		li {
-			padding-block: 0.2rem;
+			padding-block: 0.12rem;
 		}
 		section + section {
-			margin-top: 1rem;
+			margin-top: 0.6rem;
+		}
+		h2 {
+			margin-bottom: 0.2rem;
 		}
 	}
 </style>

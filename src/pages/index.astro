@@ -1,30 +1,39 @@
 ---
 import Base from '../layouts/Base.astro';
 import poster from '../assets/posters/home.jpg';
+import { artist, website } from '../data/schema';
 // Pixel terminal face for the tape readout only, so it loads on this page alone.
 import '@fontsource/vt323/latin-400.css';
 ---
 
-<Base header={false} footer={false}>
+<Base header={false} footer={false} schema={[website, artist()]}>
 	<section class="hero">
 		<video autoplay muted loop playsinline poster={poster.src} aria-hidden="true" tabindex="-1">
 			<source src="/video/home.mp4" type="video/mp4" />
 		</video>
+		<!-- Worn-tape tracking lines, drawn by src/scripts/tracking.ts. -->
+		<canvas data-tracking aria-hidden="true"></canvas>
 
 		<!-- Camcorder-style readout; the counter follows the video's real playback time. -->
-		<div class="osd" aria-hidden="true">
-			<!-- The triangle becomes the arrow beside the current link on the other pages. -->
-			<span class="play">play<span class="play-arrow"></span></span>
-			<span class="counter" data-counter>0:00:00</span>
+		<div class="osd">
+			<!-- Reads as the tape's state, and pauses everything that moves when pressed.
+			     The triangle becomes the arrow beside the current link on the other pages. -->
+			<button class="play" type="button" data-playing aria-label="Play: background video is running. Press to stop it">
+				<span data-state>play</span>
+				<span class="play-arrow" aria-hidden="true"></span>
+			</button>
+			<span class="counter" data-counter aria-hidden="true">0:00:00</span>
 		</div>
 
 		<h1>
-			<span class="title">
+			<!-- Said once and whole here; the lettering below is split up to be animated. -->
+			<span class="visually-hidden">Jade Vega, visual artist</span>
+			<span class="title" aria-hidden="true">
 				<span class="name">Jade Vega</span>
 				<!-- This underline becomes the navigation's divider line on the other pages. -->
-				<span class="rule" aria-hidden="true"></span>
-			</span><span class="visually-hidden">, </span>
-			<span class="role">visual artist</span>
+				<span class="rule"></span>
+			</span>
+			<span class="role" aria-hidden="true">visual artist</span>
 		</h1>
 
 		<!-- The home page has no navbar: this directory is its navigation. -->
@@ -50,10 +59,28 @@ import '@fontsource/vt323/latin-400.css';
 </Base>
 
 <script>
+	import '../scripts/tracking';
+
 	document.addEventListener('astro:page-load', () => {
 		const video = document.querySelector<HTMLVideoElement>('.hero video');
 		const counter = document.querySelector<HTMLElement>('[data-counter]');
 		if (!video || !counter) return;
+
+		// Pausing stops the grain (below) and the tracking lines (tracking.ts) along with the film.
+		const button = document.querySelector<HTMLButtonElement>('.hero .play')!;
+		const state = button.querySelector('[data-state]')!;
+		const label = () => {
+			button.toggleAttribute('data-playing', !video.paused);
+			video.closest('.hero')!.toggleAttribute('data-paused', video.paused);
+			state.textContent = video.paused ? 'pause' : 'play';
+			button.ariaLabel = video.paused ? 'Pause: background video is stopped. Press to start it' : 'Play: background video is running. Press to stop it';
+		};
+		const play = () => video.play().catch(label);
+		button.addEventListener('click', () => (video.paused ? play() : video.pause()));
+		video.addEventListener('play', label);
+		video.addEventListener('pause', label);
+		// Some phones refuse to start films by themselves, to save power.
+		if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) play();
 
 		const pad = (n: number) => String(n).padStart(2, '0');
 		video.addEventListener('timeupdate', () => {
@@ -86,9 +113,12 @@ import '@fontsource/vt323/latin-400.css';
 		object-fit: cover;
 	}
 
-	/* The global focus colour is tuned for white pages; over the video it needs to be light. */
-	.hero :focus-visible {
-		outline-color: #dfe866;
+	canvas {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
 	}
 
 	/* Darkened corners, like an old lens. */
@@ -129,6 +159,32 @@ import '@fontsource/vt323/latin-400.css';
 		}
 	}
 
+	.hero[data-paused]::after {
+		animation-play-state: paused;
+	}
+
+	/*
+	 * Soft shade behind the words only, because parts of the footage are nearly white.
+	 * It keeps the lettering at a contrast of 3 to 1 or better and leaves the rest alone.
+	 */
+	h1::before,
+	.directory::before,
+	.play::before,
+	.counter::before {
+		content: '';
+		position: absolute;
+		z-index: -1;
+		inset: -1.5rem;
+		background: rgb(0 0 0 / 0.55);
+		filter: blur(1.1rem);
+		pointer-events: none;
+	}
+	/* Pink is darker than white lettering, so it needs more. */
+	h1::before {
+		inset: -2rem;
+		background: rgb(0 0 0 / 0.68);
+	}
+
 	.osd {
 		/* Fades out first when leaving, so the name does not cross it on its way to the corner. */
 		view-transition-name: hero-osd;
@@ -147,20 +203,43 @@ import '@fontsource/vt323/latin-400.css';
 		text-shadow: 0 0 8px rgb(0 0 0 / 0.6);
 		font-variant-numeric: tabular-nums;
 	}
+	.play,
+	.counter {
+		position: relative;
+	}
 	.play {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.6rem;
+		/* Easier to press than it looks. */
+		margin: -0.5rem;
+		padding: 0.5rem;
+		border: 0;
+		background: none;
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+		text-shadow: inherit;
+		color: inherit;
+		cursor: pointer;
 	}
 	.play-arrow {
 		view-transition-name: play-arrow;
 		border-left: 0.7rem solid currentColor;
 		border-block: 0.45rem solid transparent;
 	}
+	/* Two bars while paused. */
+	.play:not([data-playing]) .play-arrow {
+		width: 0.7rem;
+		height: 0.9rem;
+		border: solid currentColor;
+		border-width: 0 0.22rem;
+	}
 
 	h1 {
 		position: relative;
 		z-index: 1;
+		justify-self: start;
 		display: grid;
 		gap: 0.15em;
 		color: var(--blossom);
@@ -181,13 +260,15 @@ import '@fontsource/vt323/latin-400.css';
 	}
 	.name {
 		view-transition-name: wordmark;
-		font-size: clamp(4rem, 12vw, 11rem);
+		font-size: clamp(min(4.75rem, 23.7vw), 14vw, 12.5rem);
+		/* Keeps the tails of the J and g off the underline. */
+		margin-bottom: 0.08em;
 		line-height: 0.9;
 		letter-spacing: 0.02em;
 	}
 	.role {
 		view-transition-name: hero-role;
-		font-size: clamp(1.5rem, 4.5vw, 4rem);
+		font-size: clamp(1.75rem, 5vw, 4.5rem);
 		letter-spacing: 0.14em;
 	}
 
@@ -196,6 +277,7 @@ import '@fontsource/vt323/latin-400.css';
 		position: relative;
 		z-index: 1;
 		order: -1;
+		justify-self: start;
 		font-family: var(--display);
 		line-height: 1;
 		/* Same as the top bar, so the links keep their proportions as they move between the two. */
@@ -218,7 +300,7 @@ import '@fontsource/vt323/latin-400.css';
 		display: inline-flex;
 		align-items: center;
 		padding: 0.3rem 0;
-		font-size: 2rem;
+		font-size: 2.25rem;
 		color: #fff;
 		text-decoration: none;
 		text-shadow: 0 0 10px rgb(0 0 0 / 0.7);
@@ -260,7 +342,7 @@ import '@fontsource/vt323/latin-400.css';
 	}
 	/*
 	 * The dark glow that keeps the name readable over the footage looks like a blur
-	 * once the backdrop is white, so motion.ts drops it for the page transition and
+	 * once the backdrop is plain black, so motion.ts drops it for the page transition and
 	 * it eases back in when the footage has returned.
 	 */
 	:global(html.from-inside) .name {
@@ -285,6 +367,7 @@ import '@fontsource/vt323/latin-400.css';
 
 	@media (prefers-reduced-motion: reduce) {
 		video,
+		canvas,
 		.osd {
 			display: none;
 		}

@@ -1,8 +1,10 @@
 ---
+import redPrint from '../assets/work/print/12.jpg';
 import { getCollection } from 'astro:content';
 import { Image, getImage } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import Lightbox from '../components/Lightbox.astro';
+import { artistId } from '../data/schema';
 import { categories, categorySlugs } from '../data/site';
 
 // Every piece in one run, kept together by medium in the order set in site.ts.
@@ -18,35 +20,104 @@ const pieces = await Promise.all(
 		return {
 			...data,
 			picture,
+			// Shape of the piece itself, without any black bands baked into a video.
+			ratio: picture.width / (picture.height - 2 * (data.bars ?? 0)),
 			full: data.image && (await getImage({ src: data.image, width: Math.min(data.image.width, 2200) })),
 			details: [data.year, data.medium, data.dimensions].filter(Boolean).join(', '),
 			category: categories.find((c) => c.slug === data.category)!,
 		};
 	}),
 );
+
+const numbered = pieces.map((piece, index) => ({ ...piece, index }));
+const groups = categories
+	.map((c) => ({ ...c, pieces: numbered.filter((p) => p.category.slug === c.slug) }))
+	.filter((g) => g.pieces.length);
+
+/** The widest shape there is; the strip is made wide enough for it. */
+const widest = Math.max(...pieces.map(({ ratio }) => ratio));
+
+/** Her name written over and over behind the page, seen only through the mouse circle. */
+const nameRows = Array.from({ length: 120 }, () => Array(12).fill('Jade Vega').join('\u2003'));
+
+const url = (path: string) => new URL(path, Astro.site).href;
+const schema = [
+	{
+		'@type': 'ImageGallery',
+		name: 'Work by Jade Vega',
+		creator: { '@id': artistId },
+		image: pieces.flatMap((p) =>
+			p.full
+				? {
+						'@type': 'ImageObject',
+						contentUrl: url(p.full.src),
+						name: p.title,
+						description: p.alt,
+						genre: p.category.name,
+						creditText: 'Jade Vega',
+						creator: { '@type': 'Person', '@id': artistId, name: 'Jade Vega' },
+					}
+				: [],
+		),
+	},
+];
 ---
 
 <Base
-	title="work"
-	description="Paintings, prints, sculpture, artist books and visual diaries by Jade Vega."
+	title="Paintings, prints, sculpture and artist books"
+	description="See the work of visual artist Jade Vega: paintings, prints, ceramic sculpture, handmade artist books and video diaries."
+	footer={false}
+	schema={schema}
+	preview={{ src: redPrint, alt: 'Print by Jade Vega of interlocking shapes in deep red and orange' }}
 >
 	<h1 class="visually-hidden">work</h1>
 
 	{/* One large piece at a time, and every piece as a frame in a film strip beside it. */}
-	<div class="reel gallery" data-reel>
+	<div class="reel gallery" data-reel style={`--widest:${widest}`}>
 		<div class="viewer">
+			{/* Says which medium is showing, and jumps to the first piece of another. */}
+			<nav class="media" aria-label="Media">
+				{/* Phones only: shows the current medium and opens the list of them all. */}
+				<button class="picker" type="button" aria-expanded="false" aria-controls="media-list" data-picker>
+					<span class="visually-hidden">Showing: </span>
+					<span data-picked>{groups[0].name}</span>
+				</button>
+				<div class="media-list" id="media-list">
+					{
+						groups.map((g, i) => (
+							<button type="button" data-medium={g.slug} data-first={g.pieces[0].index} aria-current={i === 0 ? 'true' : undefined}>
+								{g.name}
+							</button>
+						))
+					}
+				</div>
+				{/* One piece at a time, or all of them at once. */}
+				<div class="views" role="group" aria-label="View">
+					<button type="button" data-view-as="list" aria-pressed="true" aria-label="List view" title="List view">
+						<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+							<path d="M2 3h4v4H2zM9 4h9v2H9zM2 8h4v4H2zM9 9h9v2H9zM2 13h4v4H2zM9 14h9v2H9z" />
+						</svg>
+					</button>
+					<button type="button" data-view-as="grid" aria-pressed="false" aria-label="Grid view" title="Grid view">
+						<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+							<path d="M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z" />
+						</svg>
+					</button>
+				</div>
+			</nav>
 			{
 				pieces.map((p, i) => (
-					<figure data-piece hidden={i > 0}>
+					<figure data-piece={p.category.slug} hidden={i > 0}>
 						<figcaption>
-							<span class="medium">{p.category.name}</span>
+							{/* Shown in the list of media; kept here for screen readers and the full-screen caption. */}
+							<span class="visually-hidden">{p.category.name}</span>
 							{p.title && <span class="title">{p.title}</span>}
 							{p.details && <span>{p.details}</span>}
 							{p.category.statement && <span class="statement">{p.category.statement}</span>}
 						</figcaption>
 						<div
 							class="stage"
-							style={`--ratio:${p.picture.width / p.picture.height};--natural:${p.picture.width}px`}
+							style={`--ratio:${p.ratio};--natural:${p.picture.width}px`}
 						>
 							{p.full && p.image ? (
 								<a
@@ -61,6 +132,7 @@ const pieces = await Promise.all(
 										widths={[500, 800, 1200, 1800]}
 										sizes="(min-width: 48rem) 55vw, 92vw"
 										loading={i === 0 ? 'eager' : 'lazy'}
+											fetchpriority={i === 0 ? 'high' : undefined}
 									/>
 								</a>
 							) : (
@@ -74,56 +146,376 @@ const pieces = await Promise.all(
 			}
 		</div>
 
+		{/* Tells screen readers which piece was just chosen. */}
+		<p class="visually-hidden" role="status" data-chosen></p>
+
 		{/* Without JavaScript each frame simply opens its image or video. */}
-		<ul class="strip" aria-label="All works">
+		<div class="strip">
 			{
-				pieces.map((p, i) => (
-					<li>
-						<a href={p.full?.src ?? p.video} data-frame aria-current={i === 0 ? 'true' : undefined}>
-							<Image
-								src={p.picture}
-								alt={p.alt}
-								width={216}
-								height={144}
-								fit="cover"
-								densities={[1, 2]}
-								loading={i < 8 ? 'eager' : 'lazy'}
-							/>
-						</a>
-					</li>
+				groups.map((g) => (
+					<section aria-label={g.name}>
+						<h2>{g.name}</h2>
+						<ul>
+							{g.pieces.map((p) => (
+								<li style={`--ratio:${p.ratio}`}>
+									<a href={p.full?.src ?? p.video} data-frame aria-current={p.index === 0 ? 'true' : undefined}>
+										<Image
+											src={p.picture}
+											alt={p.alt}
+											width={Math.round((144 * p.picture.width) / p.picture.height)}
+											height={144}
+											densities={[1, 2]}
+											loading={p.index < 8 ? 'eager' : 'lazy'}
+										/>
+									</a>
+								</li>
+							))}
+						</ul>
+					</section>
 				))
 			}
-		</ul>
+		</div>
+
+		{/* The grid view: every piece uncropped, in rows of even height. */}
+		<div class="grid">
+			{
+				groups.map((g) => (
+					<section aria-label={g.name} data-group={g.slug}>
+						<h2>{g.name}</h2>
+						<ul>
+							{g.pieces.map((p) => (
+								<li style={`--ratio:${p.ratio}`}>
+									<a href={p.full?.src ?? p.video} data-tile class:list={{ film: p.video }}>
+										<Image
+											src={p.picture}
+											alt={p.alt}
+											widths={[320, 640, 960, 1600]}
+											sizes="(min-width: 48rem) 24vw, 46vw"
+											loading="lazy"
+										/>
+									</a>
+								</li>
+							))}
+						</ul>
+					</section>
+				))
+			}
+			{/* Under an opened piece: what it is, and how to put it back. */}
+			<div class="opened" hidden>
+				<p aria-live="polite" data-opened-text></p>
+				<button type="button" data-shut>close</button>
+			</div>
+		</div>
 	</div>
+
+	{/* A circle that follows the mouse and shows what is under it as if selected: black turns pink, white turns black. */}
+	<div class="signature" aria-hidden="true">
+		<div class="signature-cut">
+			<div class="signature-rows">{nameRows.map((row) => <p>{row}</p>)}</div>
+		</div>
+	</div>
+	<div class="lens lens-invert" aria-hidden="true"></div>
+	<div class="lens lens-tint" aria-hidden="true"></div>
 
 	<Lightbox />
 </Base>
 
 <script>
+	// The selection circle: only for a mouse, and it trails the pointer a little.
+	document.addEventListener('astro:page-load', () => {
+		const lenses = [...document.querySelectorAll<HTMLElement>('.lens')];
+		if (!lenses.length || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+		const still = matchMedia('(prefers-reduced-motion: reduce)');
+		const leaving = new AbortController();
+		const { signal } = leaving;
+		document.addEventListener('astro:before-swap', () => leaving.abort(), { once: true });
+		// The hidden name moves with the page, so it looks written on the wall behind it.
+		const signature = document.querySelector<HTMLElement>('.signature');
+		const follow = () => signature?.style.setProperty('--sy', `${-window.scrollY}px`);
+		follow();
+		window.addEventListener('scroll', follow, { passive: true, signal });
+		// The name sits over the circle, so it stays white; it is cut away wherever the circle is over
+		// anything on the page, so it only ever shows on the bare black.
+		// Each thing near the circle gets its own layer with a hole in it, so holes that overlap (a
+		// picture inside its frame) never cancel each other out.
+		const outer = signature?.querySelector<HTMLElement>('.signature-cut');
+		const cutters: HTMLElement[] = [];
+		if (outer) {
+			cutters.push(outer);
+			for (let n = 0; n < 11; n++) {
+				const inner = document.createElement('div');
+				inner.className = outer.className;
+				inner.append(...cutters[n].childNodes);
+				cutters[n].append(inner);
+				cutters.push(inner);
+			}
+		}
+		const solid = [
+			...document.querySelectorAll<HTMLElement>(
+				'.site-header, .media, .stage > *, img, video, h1, h2, figcaption, .opened, .views, .strip a',
+			),
+		];
+		const cut = () => {
+			if (!outer) return;
+			// Nothing at all while a piece is open over the page.
+			if (document.querySelector('dialog[open]')) return void (outer.style.clipPath = 'inset(50%)');
+			const reach = 80;
+			const near: DOMRect[] = [];
+			const words = document.createRange();
+			for (const el of solid) {
+				// Headings and captions run the full width: cut around the words themselves, not their box.
+				const text = el.matches('h1, h2, figcaption');
+				if (text) words.selectNodeContents(el);
+				const r = text ? words.getBoundingClientRect() : el.getBoundingClientRect();
+				if (!r.width || r.right < x - reach || r.left > x + reach || r.bottom < y - reach || r.top > y + reach) continue;
+				near.push(r);
+			}
+			// One already inside another needs no hole of its own.
+			const holes = near.filter(
+				(r, i) =>
+					!near.some(
+						(o, j) =>
+							j !== i &&
+							o.left <= r.left &&
+							o.top <= r.top &&
+							o.right >= r.right &&
+							o.bottom >= r.bottom &&
+							(j < i || o.width * o.height > r.width * r.height),
+					),
+			);
+			const page = `M0 0H${innerWidth}V${innerHeight}H0Z`;
+			cutters.forEach((layer, n) => {
+				const r = holes[n];
+				layer.style.clipPath = r ? `path(evenodd, '${page}M${r.left} ${r.top}h${r.width}v${r.height}h${-r.width}Z')` : '';
+			});
+		};
+		// Pieces can move under a still mouse (opening one, scrolling), so keep cutting while it shows.
+		let cutting = 0;
+		const keepCutting = () => {
+			cut();
+			cutting = document.documentElement.hasAttribute('data-lens') ? requestAnimationFrame(keepCutting) : 0;
+		};
+		let [x, y, tx, ty] = [0, 0, 0, 0];
+		let frame = 0;
+		const draw = () => {
+			const k = still.matches ? 1 : 0.28;
+			x += (tx - x) * k;
+			y += (ty - y) * k;
+			lenses.forEach((lens) => (lens.style.translate = `${x}px ${y}px`));
+			signature?.style.setProperty('--lx', `${x}px`);
+			signature?.style.setProperty('--ly', `${y}px`);
+			cut();
+			frame = Math.abs(tx - x) + Math.abs(ty - y) > 0.3 ? requestAnimationFrame(draw) : 0;
+		};
+		window.addEventListener(
+			'pointermove',
+			(event) => {
+				if (event.pointerType !== 'mouse') return;
+				[tx, ty] = [event.clientX, event.clientY];
+				const first = !document.documentElement.hasAttribute('data-lens');
+				if (first) [x, y] = [tx, ty];
+				document.documentElement.setAttribute('data-lens', '');
+				// Larger over a piece that can be opened.
+				const over = (event.target as Element).closest?.('[data-tile], [data-frame], [data-lightbox], video');
+				document.documentElement.toggleAttribute('data-lens-big', !!over);
+				if (!frame) frame = requestAnimationFrame(draw);
+				if (!cutting) cutting = requestAnimationFrame(keepCutting);
+			},
+			{ passive: true, signal },
+		);
+		document.documentElement.addEventListener('pointerleave', () => document.documentElement.removeAttribute('data-lens'), {
+			signal,
+		});
+		signal.addEventListener('abort', () => {
+			cancelAnimationFrame(frame);
+			cancelAnimationFrame(cutting);
+			document.documentElement.removeAttribute('data-lens');
+			document.documentElement.removeAttribute('data-lens-big');
+		});
+	});
+
+	// The chosen view is remembered until the browser tab is closed.
+	const VIEW = 'work-view';
+	const setView = (view: string) => {
+		const reel = document.querySelector<HTMLElement>('[data-reel]');
+		if (!reel) return;
+		reel.dataset.view = view;
+		reel
+			.querySelectorAll<HTMLElement>('[data-view-as]')
+			.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.viewAs === view)));
+	};
+	const restoreView = () => {
+		try {
+			setView(sessionStorage.getItem(VIEW) ?? 'list');
+		} catch {
+			setView('list'); // Storage is turned off.
+		}
+	};
+	// As soon as the page is in place, so the other view is never seen first.
+	document.addEventListener('astro:after-swap', restoreView);
+
 	document.addEventListener('astro:page-load', () => {
 		const reel = document.querySelector<HTMLElement>('[data-reel]');
 		if (!reel) return;
+		restoreView();
+		const isGrid = () => reel.dataset.view === 'grid';
 
 		const viewer = reel.querySelector<HTMLElement>('.viewer')!;
 		const strip = reel.querySelector<HTMLElement>('.strip')!;
 		const pieces = [...reel.querySelectorAll<HTMLElement>('[data-piece]')];
 		const frames = [...reel.querySelectorAll<HTMLAnchorElement>('[data-frame]')];
+		const media = [...reel.querySelectorAll<HTMLButtonElement>('[data-medium]')];
 		const wide = window.matchMedia('(min-width: 48rem)');
+		// Phones where the whole page fits on screen, so up and down are free to step through the pieces.
+		const fits = window.matchMedia('(max-width: 47.99rem) and (min-height: 30.25rem)');
 		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 		const leaving = new AbortController();
 		const { signal } = leaving;
 		document.addEventListener('astro:before-swap', () => leaving.abort(), { once: true });
 
-		let wanted = 0;
+		// On phones the media are a dropdown.
+		const menu = reel.querySelector<HTMLElement>('.media')!;
+		const picker = menu.querySelector<HTMLButtonElement>('[data-picker]')!;
+		const picked = menu.querySelector<HTMLElement>('[data-picked]')!;
+		const isOpen = () => menu.hasAttribute('data-open');
+		const setOpen = (open: boolean) => {
+			// Choosing or dismissing hides the list, so the focus goes back to the button.
+			if (!open && isOpen() && menu.contains(document.activeElement)) picker.focus();
+			menu.toggleAttribute('data-open', open);
+			picker.setAttribute('aria-expanded', String(open));
+		};
+		picker.addEventListener('click', () => setOpen(!isOpen()));
+		document.addEventListener('keydown', (event) => event.key === 'Escape' && setOpen(false), { signal });
+		document.addEventListener(
+			'click',
+			(event) => {
+				const target = event.target as Node;
+				if (!isOpen() || menu.contains(target)) return;
+				setOpen(false);
+				// A tap on the art only closes the list; it should not also open the picture.
+				if (reel.contains(target)) {
+					event.preventDefault();
+					event.stopPropagation();
+				}
+			},
+			{ capture: true, signal },
+		);
 
-		/** Cuts to a piece once its picture is ready, so there is never a blank in between. */
-		const show = async (index: number) => {
-			if (index === wanted && !pieces[index].hidden) return;
+		/** The piece being moved to, and the one on screen until its picture is ready. */
+		let wanted = 0;
+		let shown = 0;
+
+		/*
+		 * Slides one piece out and the next in behind it. Both move the same distance in step,
+		 * so they never overlap. The next comes from below or the right, the previous from
+		 * above or the left.
+		 */
+		type Axis = 'x' | 'y';
+		let endSlide = () => {};
+		const slide = (from: HTMLElement, to: HTMLElement, axis: Axis, sign: number) => {
+			// The old piece keeps its exact place while the new one takes over the layout.
+			const { offsetLeft: left, offsetTop: top, offsetWidth: width, offsetHeight: height } = from;
+			Object.assign(from.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+			from.classList.add('leaving');
+			to.hidden = false;
+			to.classList.add('arriving');
+
+			const stages = [from, to].map((piece) => piece.querySelector<HTMLElement>('.stage')!);
+			const distance = Math.max(...stages.map((s) => (axis === 'x' ? s.offsetWidth : s.offsetHeight))) + 40;
+			const at = (by: number) => ({ transform: `translate${axis.toUpperCase()}(${by * distance}px)` });
+			const timing = { duration: 420, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)', fill: 'both' } as const;
+			const moves = [
+				stages[0].firstElementChild!.animate([at(0), at(-sign)], timing),
+				stages[1].firstElementChild!.animate([at(sign), at(0)], timing),
+			];
+			endSlide = () => {
+				endSlide = () => {};
+				from.hidden = true;
+				from.classList.remove('leaving');
+				from.removeAttribute('style');
+				to.classList.remove('arriving');
+				moves.forEach((move) => move.cancel());
+			};
+			const end = endSlide;
+			moves[1].finished.then(() => endSlide === end && end()).catch(() => {});
+		};
+
+		/*
+		 * The pink moves from one medium's name to the next, as on the about page: its leading
+		 * edge runs ahead, the back follows, with ripples along both that settle as it fills the
+		 * new name. It travels along the list, across on tablets and down the column on desktop.
+		 */
+		let moving: Animation[] = [];
+		const travel = (from: HTMLButtonElement, to: HTMLButtonElement) => {
+			const down = media.length > 1 && media[1].getBoundingClientRect().top > media[0].getBoundingClientRect().bottom - 1;
+			const side = (b: DOMRect) => (down ? { start: b.top, size: b.height } : { start: b.left, size: b.width });
+			const box = from.getBoundingClientRect();
+			const was = side(box);
+			// Measured before stopping the last move, so a quick second choice carries on from there.
+			const now = getComputedStyle(from);
+			const place = (name: string, rest: number) => {
+				const value = now.getPropertyValue(name);
+				return was.start + (moving.length && value.endsWith('px') ? parseFloat(value) : rest);
+			};
+			const start = { from: place('--pink-from', 0), to: place('--pink-to', was.size) };
+			const ripple = now.getPropertyValue('--ripple');
+			moving.forEach((animation) => animation.cancel());
+			moving = [];
+			if (from === to || reduceMotion.matches || !box.width || !to.getBoundingClientRect().width) return;
+
+			const end = side(to.getBoundingClientRect());
+			const duration = 440;
+			const forward = end.start > was.start;
+			const mine = media.flatMap((button) => {
+				const at = side(button.getBoundingClientRect()).start;
+				const edge = (name: string, a: number, b: number, leads: boolean) =>
+					button.animate(
+						{
+							[name]: [a, b, b].map((x) => `${x - at}px`),
+							offset: leads ? [0, 0.65, 1] : [0, 0.95, 1],
+							easing: leads ? 'cubic-bezier(0.3, 0.5, 0.3, 1)' : 'cubic-bezier(0.55, 0, 0.3, 1)',
+						},
+						{ duration },
+					);
+				const size = parseFloat(getComputedStyle(button).fontSize);
+				return [
+					button.animate(
+						{ '--ripple': [ripple, `${size * (down ? 0.35 : 0.75)}px`, '0px'], offset: [0, 0.3, 1], easing: 'ease-in-out' },
+						{ duration },
+					),
+					button.animate({ '--flow': ['0px', `${size * 1.3}px`] }, { duration, easing: 'ease-out' }),
+					edge('--pink-from', start.from, end.start, !forward),
+					edge('--pink-to', start.to, end.start + end.size, forward),
+				];
+			});
+			moving = mine;
+			Promise.all(mine.map((animation) => animation.finished)).then(
+				() => moving === mine && (moving = []),
+				() => {}, // Interrupted by another choice.
+			);
+		};
+
+		/** Marks the medium on show in the list and on the phone dropdown. */
+		const mark = (medium: string) => {
+			const before = media.find((button) => button.hasAttribute('aria-current'));
+			const after = media.find((button) => button.dataset.medium === medium);
+			if (before && after && before !== after) travel(before, after);
+			media.forEach((button) => {
+				if (button !== after) return button.removeAttribute('aria-current');
+				button.setAttribute('aria-current', 'true');
+				picked.textContent = button.textContent!.trim();
+			});
+		};
+
+		/** Moves to a piece once its picture is ready, so there is never a blank in between. */
+		const show = async (index: number, axis?: Axis) => {
+			if (index === wanted) return;
 			wanted = index;
 			frames.forEach((frame, i) => {
 				if (i === index) frame.setAttribute('aria-current', 'true');
 				else frame.removeAttribute('aria-current');
 			});
+			mark(pieces[index].dataset.piece!);
 			// Fetch the neighbours too, so scrolling on is instant.
 			pieces.slice(Math.max(0, index - 2), index + 4).forEach((piece) => {
 				const img = piece.querySelector('img');
@@ -131,10 +523,15 @@ const pieces = await Promise.all(
 			});
 			await pieces[index].querySelector('img')?.decode().catch(() => {});
 			if (wanted !== index || signal.aborted) return;
-			pieces.forEach((piece, i) => {
-				if (i !== index) piece.querySelector('video')?.pause();
-				piece.hidden = i !== index;
-			});
+			// A quick second move starts from wherever the first was heading.
+			endSlide();
+			const from = shown;
+			shown = index;
+			if (from === index) return;
+			pieces[from].querySelector('video')?.pause();
+			if (axis && !reduceMotion.matches) return slide(pieces[from], pieces[index], axis, Math.sign(index - from));
+			pieces[from].hidden = true;
+			pieces[index].hidden = false;
 		};
 
 		/*
@@ -142,10 +539,37 @@ const pieces = await Promise.all(
 		 * row of frames on phones. The position runs from the first frame at the very
 		 * start to the last at the very end, so both ends of the strip are reachable.
 		 */
+		/*
+		 * Down the side, frames are squares and the current one grows to its shape, which can make it
+		 * taller. How much taller each one is now, so that growth can be left out of the reckoning:
+		 * otherwise choosing a piece would move the others, and moving them would choose another.
+		 */
+		const growth = () => {
+			const heights = frames.map((frame) => frame.querySelector('img')?.offsetHeight ?? 0);
+			const square = Math.min(...heights);
+			return heights.map((height) => height - square);
+		};
 		const measure = () => {
 			if (!wide.matches) return { at: strip.scrollLeft, length: strip.scrollWidth - strip.clientWidth };
 			const top = parseFloat(getComputedStyle(viewer).top);
-			return { at: top - reel.getBoundingClientRect().top, length: reel.offsetHeight - viewer.offsetHeight };
+			const extra = growth().reduce((sum, grown) => sum + grown, 0);
+			return { at: top - reel.getBoundingClientRect().top, length: reel.offsetHeight - viewer.offsetHeight - extra };
+		};
+
+		/** Where each frame's middle lies between the first and the last, from 0 to 1. Frames differ in size. */
+		const stops = () => {
+			const grown = wide.matches ? growth() : [];
+			let above = 0;
+			const middles = frames.map((frame, i) => {
+				const box = frame.getBoundingClientRect();
+				if (!wide.matches) return box.left + box.width / 2;
+				// Where its middle would be if every frame were a square.
+				const middle = box.top - above + (box.height - grown[i]) / 2;
+				above += grown[i];
+				return middle;
+			});
+			const [first, final] = [middles[0], middles.at(-1)!];
+			return middles.map((middle) => (middle - first) / (final - first || 1));
 		};
 
 		// While the strip glides to a chosen frame, the pieces it passes are not shown.
@@ -155,31 +579,488 @@ const pieces = await Promise.all(
 			gliding = 0;
 		};
 		const follow = () => {
+			if (isGrid()) return followGrid();
 			if (gliding) return;
 			const { at, length } = measure();
-			const index = Math.floor((at / length) * pieces.length);
-			show(Math.min(pieces.length - 1, Math.max(0, index || 0)));
+			const gaps = stops().map((stop) => Math.abs(stop - at / length || 0));
+			show(gaps.indexOf(Math.min(...gaps)));
 		};
 
-		const go = (index: number) => {
+		/** Slides along the strip's own direction unless told otherwise; null cuts straight there. */
+		const chosen = reel.querySelector<HTMLElement>('[data-chosen]')!;
+		const go = (index: number, axis: Axis | null = wide.matches ? 'y' : 'x', instant = false) => {
 			if (index < 0 || index >= pieces.length) return;
+			const alt = frames[index].querySelector('img')?.alt;
+			chosen.textContent = `Showing piece ${index + 1} of ${pieces.length}: ${alt}`;
 			const { at, length } = measure();
-			const by = ((index + 0.5) / pieces.length) * length - at;
+			// From the very start for the first piece to the very end for the last, so the chosen frame is in full view.
+			const by = stops()[index] * length - at;
 			settle();
 			gliding = window.setTimeout(settle, 1000);
-			show(index);
-			const behavior = reduceMotion.matches ? 'auto' : 'smooth';
+			const ready = show(index, axis ?? undefined);
+			const behavior = instant || reduceMotion.matches ? 'instant' : 'smooth';
 			if (wide.matches) window.scrollBy({ top: by, behavior });
 			else strip.scrollBy({ left: by, behavior });
+			return ready;
 		};
+
+		/* The grid view. */
+		const tiles = [...reel.querySelectorAll<HTMLAnchorElement>('[data-tile]')];
+		const sections = [...reel.querySelectorAll<HTMLElement>('[data-group]')];
+		/** A medium that was asked for stays marked until the visitor scrolls on, however short its section is. */
+		let asked = '';
+		['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach((type) =>
+			window.addEventListener(type, () => (asked = ''), { passive: true, capture: true, signal }),
+		);
+		/** The medium being looked at: the last one to have reached the upper part of the screen. */
+		const followGrid = () => {
+			if (asked) return mark(asked);
+			if (window.scrollY <= 0) return mark(sections[0].dataset.group!);
+			const line = window.innerHeight * 0.4;
+			const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+			const reached = sections.filter((section) => section.getBoundingClientRect().top < line);
+			mark(((atEnd ? sections : reached).at(-1) ?? sections[0]).dataset.group!);
+		};
+
+		/*
+		 * Opening a piece in the grid. Nothing reflows: the piece grows to fill the screen and
+		 * every other piece keeps its size and slides straight away from it, up, down or to the
+		 * side. Each position is moved by the same stretch of the page, which only ever widens
+		 * the gaps, so no two pictures ever cross, on the way out or back.
+		 */
+		const gridBox = reel.querySelector<HTMLElement>('.grid')!;
+		const movers = [...gridBox.querySelectorAll<HTMLElement>('li, h2')];
+		const opened = gridBox.querySelector<HTMLElement>('.opened')!;
+		const openedText = opened.querySelector<HTMLElement>('[data-opened-text]')!;
+		const pictureTiles = tiles.map((tile, i) => (pieces[i].querySelector('[data-lightbox]') ? i : -1)).filter((i) => i >= 0);
+		let open = -1;
+
+		/** Where something sits in the grid, ignoring how it has been moved. */
+		const spot = (el: HTMLElement) => {
+			let [left, top] = [0, 0];
+			for (let at: HTMLElement | null = el; at && at !== gridBox; at = at.offsetParent as HTMLElement | null) {
+				left += at.offsetLeft;
+				top += at.offsetTop;
+			}
+			return { left, top, width: el.offsetWidth, height: el.offsetHeight };
+		};
+
+		const expand = (i: number) => {
+			open = i;
+			last = i;
+			const li = tiles[i].parentElement!;
+			const from = spot(li);
+			const ratio = from.width / from.height;
+			// The space to fill: the width of the grid, and the screen below whatever stays at the top.
+			const box = gridBox.getBoundingClientRect();
+			const style = getComputedStyle(gridBox);
+			const [padL, padR] = [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)];
+			const head = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+			const bar = viewer.getBoundingClientRect();
+			const roof = Math.max(head, bar.right > box.left + 1 ? bar.bottom : 0) + 16;
+			const below = 64; // Room for the details.
+			const room = { width: box.width - padL - padR, height: window.innerHeight - roof - below - 8 };
+			const width = Math.min(room.width, room.height * ratio);
+			const height = width / ratio;
+			const to = {
+				left: padL + (room.width - width) / 2,
+				top: roof - box.top + (room.height - height) / 2,
+				width,
+				height,
+			};
+			// The stretch: before the piece, things move with its near edge; after it, with its far edge; across it, in proportion.
+			const stretch = (at: number, a0: number, a1: number, b0: number, b1: number) =>
+				at <= a0 ? at + b0 - a0 : at >= a1 ? at + b1 - a1 : b0 + ((at - a0) / (a1 - a0)) * (b1 - b0);
+			movers.forEach((el) => {
+				if (el === li) return;
+				const at = spot(el);
+				const [cx, cy] = [at.left + at.width / 2, at.top + at.height / 2];
+				// Only the row of the open piece parts sideways; the rows above and below move up or down
+				// as they are, so the rest of the grid stays tight. The pieces below clear the details too.
+				const sameRow = cy > from.top && cy < from.top + from.height;
+				const dx = sameRow ? stretch(cx, from.left, from.left + from.width, to.left, to.left + to.width) - cx : 0;
+				const dy = stretch(cy, from.top, from.top + from.height, to.top, to.top + to.height + below) - cy;
+				el.style.translate = `${dx}px ${dy}px`;
+				el.style.scale = '';
+				el.removeAttribute('data-open');
+			});
+			li.setAttribute('data-open', '');
+			li.style.translate = `${to.left - from.left}px ${to.top - from.top}px`;
+			li.style.scale = String(width / from.width);
+			// Sharp enough for the size it is shown at.
+			tiles[i].querySelector('img')!.sizes = `${Math.round(width)}px`;
+			tiles.forEach((tile, k) => tile.setAttribute('aria-expanded', String(k === i)));
+			opened.style.cssText = `left:${to.left}px;top:${to.top + height}px;width:${width}px`;
+			openedText.textContent = [...pieces[i].querySelectorAll('figcaption > :not(.statement)')]
+				.map((part) => part.textContent)
+				.filter(Boolean)
+				.join(', ');
+			opened.hidden = false;
+			gridBox.setAttribute('data-expanded', '');
+		};
+
+		/** Puts every piece back; at once when the view is about to change. */
+		const shut = (now = false) => {
+			if (open < 0) return;
+			const was = open;
+			open = -1;
+			if (now) gridBox.setAttribute('data-still', '');
+			movers.forEach((el) => {
+				el.style.translate = '';
+				el.style.scale = '';
+			});
+			tiles.forEach((tile) => tile.removeAttribute('aria-expanded'));
+			opened.hidden = true;
+			gridBox.removeAttribute('data-expanded');
+			const li = tiles[was].parentElement!;
+			const done = () => {
+				li.removeAttribute('data-open');
+				tiles[was].querySelector('img')!.sizes = '(min-width: 48rem) 24vw, 46vw';
+			};
+			if (now || reduceMotion.matches) done();
+			else setTimeout(() => open !== was && done(), 650);
+			if (now) {
+				void gridBox.offsetWidth;
+				gridBox.removeAttribute('data-still');
+			}
+		};
+
+		tiles.forEach((tile, i) =>
+			tile.addEventListener('click', (event) => {
+				if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+				event.preventDefault();
+				last = i;
+				// Films play in the list view.
+				if (!pictureTiles.includes(i)) {
+					shut(true);
+					return switchTo('list');
+				}
+				if (open === i) {
+					shut();
+					tile.focus({ preventScroll: true });
+				} else expand(i);
+			}),
+		);
+		opened.querySelector('[data-shut]')!.addEventListener('click', () => {
+			const was = open;
+			shut();
+			tiles[was]?.focus({ preventScroll: true });
+		});
+		// A click anywhere else on the page puts it back.
+		document.addEventListener(
+			'click',
+			(event) => {
+				const target = event.target as HTMLElement;
+				if (open >= 0 && !target.closest('[data-tile], .opened, .views, .media')) shut();
+			},
+			{ signal },
+		);
+		document.addEventListener(
+			'keydown',
+			(event) => {
+				if (open < 0 || !isGrid()) return;
+				if (event.key === 'Escape') {
+					const was = open;
+					shut();
+					tiles[was].focus({ preventScroll: true });
+				}
+				const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+				if (step) {
+					event.preventDefault();
+					const k = pictureTiles.indexOf(open) + step;
+					const next = pictureTiles[(k + pictureTiles.length) % pictureTiles.length];
+					expand(next);
+					tiles[next].focus({ preventScroll: true });
+				}
+			},
+			{ signal },
+		);
+		// The screen changed shape: work the space out again.
+		window.addEventListener('resize', () => open >= 0 && expand(open), { signal });
+
+		/** The piece to open the list view at: the last one chosen if it can be seen, or else the first that can, from the medium marked in the list if possible. */
+		let last = 0;
+		const inView = () => {
+			const top = viewer.getBoundingClientRect().bottom;
+			const seen = (tile: HTMLElement) => {
+				const box = tile.getBoundingClientRect();
+				const middle = (box.top + box.bottom) / 2;
+				return middle > (wide.matches ? 0 : top) && middle < window.innerHeight;
+			};
+			if (seen(tiles[last])) return last;
+			const medium = media.find((button) => button.hasAttribute('aria-current'))?.dataset.medium;
+			const here = tiles.findIndex((tile, i) => pieces[i].dataset.piece === medium && seen(tile));
+			return here >= 0 ? here : Math.max(0, tiles.findIndex(seen));
+		};
+
+		/*
+		 * Switching views: the piece on show shrinks into its place in the grid, or grows out
+		 * of it. The pieces that can be seen in both views travel between the grid and their
+		 * frames in the film strip. The others slide off the screen, or onto it.
+		 */
+		const REACH = 16; // How many pieces on either side of the chosen one to have ready.
+		const tilePictures = tiles.map((tile) => tile.querySelector('img')!);
+		const framePictures = frames.map((frame) => frame.querySelector('img')!);
+		const around = (index: number) =>
+			pieces.map((_, i) => i).filter((i) => i !== index && Math.abs(i - index) <= REACH);
+		const tablet = window.matchMedia('(min-width: 48rem) and (max-width: 69.99rem)');
+		const mediaList = reel.querySelector('.media')!;
+		const onScreen = (element: HTMLElement) => {
+			const box = element.getBoundingClientRect();
+			return box.bottom > 0 && box.right > 0 && box.top < window.innerHeight && box.left < window.innerWidth;
+		};
+		/** On tablets the media run across the top, so pieces level with them slide instead of crossing behind. */
+		const canFly = (element: HTMLElement) =>
+			onScreen(element) &&
+			!(tablet.matches && element.getBoundingClientRect().top < mediaList.getBoundingClientRect().bottom);
+		/** Fetches the pictures the other view is about to need. */
+		const prepare = (view: string) => {
+			if (reel.dataset.view === view) return [];
+			const index = view === 'grid' ? wanted : inView();
+			const pictures = around(index).map((i) => (view === 'grid' ? tilePictures : framePictures)[i]);
+			pictures.forEach((picture) => (picture.loading = 'eager'));
+			return pictures;
+		};
+		const name = (element: HTMLElement, value: string) => {
+			element.style.setProperty('view-transition-name', value);
+			element.style.setProperty('view-transition-class', value && 'flying');
+		};
+		const TRIP = 680;
+		type Box = { left: number; top: number; width: number; height: number };
+		/** Where piece `i` is at each of the MOMENTS, by number. */
+		type Move = { i: number; at: (k: number) => Box };
+		const MOMENTS = Array.from({ length: 37 }, (_, k) => k / 36);
+		/** Each place is worked out once, when it is first asked for. */
+		const move = (i: number, where: (t: number) => Box): Move => {
+			const known: Box[] = [];
+			return { i, at: (k) => (known[k] ??= where(MOMENTS[k])) };
+		};
+		const mix = (a: number, b: number, p: number) => a + (b - a) * p;
+		/** How far along a part of the trip is, from 0 to 1, when that part runs from `start` to `end`. */
+		const part = (t: number, start: number, end: number) => {
+			const p = Math.min(1, Math.max(0, (t - start) / (end - start)));
+			return p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2;
+		};
+
+		/*
+		 * Planning a switch so that no two pictures ever cross. Everything is worked out from
+		 * list (0) to grid (1); the way back is the same plan in reverse. The frames that are
+		 * not needed slide away first, then the large piece shrinks, and the rest of the grid
+		 * slides in last. The neighbours in between each look for a route, sideways and up or
+		 * down at different moments, that touches nothing. One that finds none slides instead.
+		 */
+		const WINDOWS = [[0.1, 0.6], [0.5, 1], [0.3, 0.8], [0.1, 0.45], [0.25, 0.6], [0.6, 1], [0.1, 0.9]];
+		const ROUTES = WINDOWS.flatMap((x) => WINDOWS.flatMap((y) => (x === y ? [[x, y, x]] : [[x, y, x], [x, y, y]])));
+
+		const plan = (index: number, list: Map<number, Box>, grid: Map<number, Box>, able: (i: number) => boolean) => {
+			const ceiling = document.querySelector('.site-header')!.getBoundingClientRect().bottom;
+			/** Whether two moves ever overlap where it can be seen. Touching edges do not count. */
+			const clash = (a: Move, b: Move) =>
+				// At each moment, and at three points on the way from the one before: a fast piece can clip a corner in between.
+				MOMENTS.some((_, k) => {
+					const [p0, q0, p1, q1] = [a.at(Math.max(0, k - 1)), b.at(Math.max(0, k - 1)), a.at(k), b.at(k)];
+					return [0.25, 0.5, 0.75, 1].some((m) => {
+						const [pl, pt, ql, qt] = [mix(p0.left, p1.left, m), mix(p0.top, p1.top, m), mix(q0.left, q1.left, m), mix(q0.top, q1.top, m)];
+						const across =
+							Math.min(pl + mix(p0.width, p1.width, m), ql + mix(q0.width, q1.width, m), window.innerWidth) - Math.max(pl, ql, 0);
+						if (across <= 1) return false;
+						const down =
+							Math.min(pt + mix(p0.height, p1.height, m), qt + mix(q0.height, q1.height, m), window.innerHeight) -
+							Math.max(pt, qt, ceiling);
+						return down > 1;
+					});
+				});
+			const between = (i: number, [x, y, size]: number[][]): Move => {
+				const [a, b] = [list.get(i)!, grid.get(i)!];
+				return move(i, (t) => ({
+					left: mix(a.left, b.left, part(t, x[0], x[1])),
+					top: mix(a.top, b.top, part(t, y[0], y[1])),
+					width: mix(a.width, b.width, part(t, size[0], size[1])),
+					height: mix(a.height, b.height, part(t, size[0], size[1])),
+				}));
+			};
+			/**
+			 * Pieces that slide: the ones before the chosen piece by the top and the ones after it by
+			 * the bottom, or by the sides for the row of frames on phones. Each group moves as one block.
+			 */
+			const sliding = (boxes: Map<number, Box>, flying: Move[], sideways: boolean, amount: (t: number) => number) =>
+				[true, false].flatMap((before) => {
+					const block = [...boxes].filter(([i]) => i !== index && i < index === before && !flying.some((m) => m.i === i));
+					const edges = block.map(([, b]) =>
+						before
+							? sideways ? b.left + b.width : b.top + b.height - ceiling
+							: sideways ? window.innerWidth - b.left : window.innerHeight - b.top,
+					);
+					const away = (before ? -1 : 1) * Math.max(0, ...edges);
+					return block.map(([i, b]) =>
+						move(i, (t) =>
+							sideways ? { ...b, left: b.left + away * amount(t) } : { ...b, top: b.top + away * amount(t) },
+						),
+					);
+				});
+
+			const attempt = (leg: number[]) => {
+				const chosen = between(index, [leg, leg, leg]);
+				let flying: Move[] = [];
+				let route = ROUTES[0];
+				// Nearest first. Once one on a side cannot fly, the ones beyond it do not either.
+				[-1, 1].forEach((side) => {
+					for (let i = index + side; list.has(i) && grid.has(i) && able(i); i += side) {
+						const found = [route, ...ROUTES].find((r) => ![chosen, ...flying].some((m) => clash(m, between(i, r))));
+						if (!found) break;
+						route = found;
+						flying.push(between(i, route));
+					}
+				});
+				for (;;) {
+					const frames = sliding(list, flying, !wide.matches, (t) => part(t, 0, 0.36));
+					const tiles = sliding(grid, flying, false, (t) => 1 - part(t, 0.48, 1));
+					const blocked = flying.find((m) => [...frames, ...tiles].some((s) => clash(m, s)));
+					if (!blocked) {
+						const clear = ![...frames, ...tiles].some((s) => clash(chosen, s));
+						return { clear, chosen, flying, frames, tiles };
+					}
+					const side = Math.sign(blocked.i - index);
+					flying = flying.filter((m) => (m.i - index) * side < (blocked.i - index) * side);
+				}
+			};
+			// The large piece sets off at once if it can, or else waits for the sliding ones to clear.
+			const legs = [[0.06, 0.62], [0.14, 0.62], [0.2, 0.66], [0.28, 0.68]];
+			let best = attempt(legs[0]);
+			for (let n = 1; !best.clear && n < legs.length; n++) best = attempt(legs[n]);
+			return best;
+		};
+
+		/** Plays one move. `end` is where the piece will be when it is over, which sets the size it is drawn at. */
+		const play = (piece: string, move: Move, toGrid: boolean, end: Box) =>
+			document.documentElement.animate(
+				MOMENTS.map((_, k) => {
+					const { left, top, width } = move.at(toGrid ? k : MOMENTS.length - 1 - k);
+					return { transform: `translate(${left}px, ${top}px) scale(${width / end.width})` };
+				}),
+				{ duration: TRIP, fill: 'both', pseudoElement: `::view-transition-group(${piece})` },
+			);
+		let switching = false;
+		const switchTo = async (view: 'list' | 'grid') => {
+			if (switching || reel.dataset.view === view) return;
+			switching = true;
+			endSlide();
+			setOpen(false);
+			shut(true);
+			const grid = view === 'grid';
+			const index = grid ? wanted : inView();
+			const large = pieces[index].querySelector<HTMLElement>('.stage')!.firstElementChild as HTMLElement;
+			const small = tiles[index].querySelector('img')!;
+			const [from, to] = grid ? [large, small] : [small, large];
+			pieces[index].querySelector('video')?.pause();
+
+			const change = async () => {
+				settle();
+				setView(view);
+				try {
+					sessionStorage.setItem(VIEW, view);
+				} catch {} // Storage is turned off.
+				if (!grid) {
+					mark(pieces[index].dataset.piece!);
+					return go(index, null, true);
+				}
+				last = index;
+				asked = pieces[index].dataset.piece!;
+				if (index) tiles[index].scrollIntoView({ block: 'center', behavior: 'instant' });
+				else window.scrollTo({ top: 0, behavior: 'instant' });
+				followGrid();
+			};
+
+			// Have the picture ready, but never keep anyone waiting for it.
+			const pictures = prepare(view);
+			const picture = to.matches('img') ? (to as HTMLImageElement) : to.querySelector('img');
+			if (picture) {
+				picture.loading = 'eager';
+				pictures.push(picture);
+			}
+			await Promise.race([
+				Promise.all(pictures.map((p) => p.decode().catch(() => {}))),
+				new Promise((done) => setTimeout(done, 400)),
+			]);
+			if (!document.startViewTransition || reduceMotion.matches) {
+				await change();
+				switching = false;
+				return;
+			}
+			const root = document.documentElement;
+			root.classList.add('view-shift', grid ? 'to-grid' : 'to-list');
+			// Going to the list, the names beside the strip wait until every picture has landed.
+			if (!grid) strip.setAttribute('data-hold', '');
+			// One picture makes the whole trip, unless it has to turn into a video player.
+			[from, to].forEach((e) => e.style.setProperty('view-transition-class', large.matches('video') ? '' : 'still'));
+			const [leaving, landing] = grid ? [framePictures, tilePictures] : [tilePictures, framePictures];
+			const others = pieces.map((_, i) => i).filter((i) => i !== index);
+			const flock = others.filter((i) => onScreen(leaving[i]));
+			const ready = new Set(flock.filter((i) => canFly(leaving[i])));
+			let trips: Animation[] = [];
+			let start = () => {};
+			from.style.viewTransitionName = 'piece';
+			flock.forEach((i) => name(leaving[i], `work-${i}`));
+			const place = (element: HTMLElement): Box => {
+				const { left, top, width, height } = element.getBoundingClientRect();
+				return { left, top, width, height };
+			};
+			const before = new Map<number, Box>([[index, place(from)], ...flock.map((i) => [i, place(leaving[i])] as const)]);
+			const shift = document.startViewTransition(async () => {
+				from.style.viewTransitionName = '';
+				flock.forEach((i) => name(leaving[i], ''));
+				await change();
+				to.style.viewTransitionName = 'piece';
+				const arriving = others.filter((i) => onScreen(landing[i]));
+				const after = new Map<number, Box>([[index, place(to)], ...arriving.map((i) => [i, place(landing[i])] as const)]);
+				const [list, tiled] = grid ? [before, after] : [after, before];
+				const { chosen, flying, frames, tiles } = plan(index, list, tiled, (i) => ready.has(i) && canFly(landing[i]));
+				const [gone, come] = grid ? [frames, tiles] : [tiles, frames];
+				flying.forEach(({ i }) => name(landing[i], `work-${i}`));
+				come.forEach(({ i }) => name(landing[i], `new-${i}`));
+				start = () =>
+					(trips = [
+						play('piece', chosen, grid, after.get(index)!),
+						...flying.map((move) => play(`work-${move.i}`, move, grid, after.get(move.i)!)),
+						...gone.map((move) => play(`work-${move.i}`, move, grid, before.get(move.i)!)),
+						...come.map((move) => play(`new-${move.i}`, move, grid, after.get(move.i)!)),
+					]);
+			});
+			shift.ready.then(() => start()).catch(() => {});
+			await shift.finished.catch(() => {});
+			trips.forEach((trip) => trip.cancel()); // Or they would hold on into the next switch.
+			to.style.viewTransitionName = '';
+			others.forEach((i) => name(landing[i], ''));
+			[from, to].forEach((e) => e.style.removeProperty('view-transition-class'));
+			root.classList.remove('view-shift', 'to-grid', 'to-list');
+			if (strip.hasAttribute('data-hold')) {
+				strip.removeAttribute('data-hold');
+				strip.querySelectorAll('h2').forEach((name) =>
+					name.animate({ opacity: [0, 1] }, { duration: 420, easing: 'ease-out' }),
+				);
+			}
+			switching = false;
+		};
+		reel
+			.querySelectorAll<HTMLElement>('[data-view-as]')
+			.forEach((button) => {
+				button.addEventListener('click', () => switchTo(button.dataset.viewAs as 'list' | 'grid'));
+				// A head start, so the switch begins the moment it is pressed.
+				button.addEventListener('pointerenter', () => prepare(button.dataset.viewAs!));
+				button.addEventListener('focus', () => prepare(button.dataset.viewAs!));
+			});
 
 		window.addEventListener('scroll', follow, { passive: true, signal });
 		strip.addEventListener('scroll', follow, { passive: true });
 		document.addEventListener('scrollend', settle, { signal });
 		strip.addEventListener('scrollend', settle);
-		window.addEventListener('wheel', settle, { passive: true, signal });
-		window.addEventListener('touchstart', settle, { passive: true, signal });
-		wide.addEventListener('change', () => go(wanted), { signal });
+		// Taking hold of the strip ends the glide. On phones the large piece does not move the strip directly.
+		const grab = (event: Event) => {
+			if (wide.matches || !viewer.contains(event.target as Node)) settle();
+		};
+		window.addEventListener('wheel', grab, { passive: true, signal });
+		window.addEventListener('touchstart', grab, { passive: true, signal });
+		wide.addEventListener('change', () => !isGrid() && go(wanted), { signal });
 
 		frames.forEach((frame, i) =>
 			frame.addEventListener('click', (event) => {
@@ -189,32 +1070,86 @@ const pieces = await Promise.all(
 			}),
 		);
 
+		media.forEach((button) =>
+			button.addEventListener('click', () => {
+				setOpen(false);
+				if (!isGrid()) return go(Number(button.dataset.first));
+				asked = button.dataset.medium!;
+				mark(asked);
+				const section = sections.find((s) => s.dataset.group === button.dataset.medium)!;
+				section.scrollIntoView({ behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+			}),
+		);
+
 		// Closing the viewer leaves the strip at whichever piece was last open.
-		reel.addEventListener('lightbox:close', (event) => {
-			go(pieces.findIndex((piece) => piece.contains(event.target as Node)));
+		reel.addEventListener('lightbox:close', async (event) => {
+			const link = event.target as HTMLElement;
+			if (isGrid()) {
+				last = pieces.findIndex((piece) => piece.contains(link));
+				tiles[last].scrollIntoView({ block: 'nearest', behavior: 'instant' });
+				return tiles[last].focus({ preventScroll: true });
+			}
+			await go(pieces.findIndex((piece) => piece.contains(link)), null);
+			// Only now is the piece on the page, able to take the focus back.
+			link.focus({ preventScroll: true });
 		});
 
-		// Swiping the large piece steps through too; videos keep the gesture for their controls.
-		let startX = 0;
-		let startY = 0;
+		const step = (by: number, axis: Axis) => {
+			setOpen(false);
+			go(wanted + by, axis);
+		};
+
+		/*
+		 * Swiping the large piece steps through too, in the direction it would scroll:
+		 * right or down for the next, left or up for the one before. Up and down only
+		 * count on phones; on wider screens they scroll the page.
+		 */
+		let start: { x: number; y: number } | undefined;
 		viewer.addEventListener(
 			'touchstart',
 			(event) => {
-				startX = event.touches[0].clientX;
-				startY = event.touches[0].clientY;
+				start = undefined;
+				const target = event.target as Element;
+				const { clientX: x, clientY: y } = event.touches[0];
+				// Not while pinching or zoomed in, and not from the list of media.
+				if (event.touches.length > 1 || (window.visualViewport?.scale ?? 1) > 1.01) return;
+				if (!target.closest('figure')) return;
+				// The bottom of a video belongs to its controls.
+				const video = target.closest('video');
+				if (video && y > video.getBoundingClientRect().bottom - 64) return;
+				start = { x, y };
 			},
 			{ passive: true },
 		);
 		viewer.addEventListener(
 			'touchend',
 			(event) => {
-				const dx = event.changedTouches[0].clientX - startX;
-				const dy = event.changedTouches[0].clientY - startY;
-				if ((event.target as Element).closest('video')) return;
-				if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-				go(wanted + (dx < 0 ? 1 : -1));
+				if (!start) return;
+				const dx = event.changedTouches[0].clientX - start.x;
+				const dy = event.changedTouches[0].clientY - start.y;
+				start = undefined;
+				const [along, across] = Math.abs(dx) > Math.abs(dy) ? [dx, dy] : [dy, dx];
+				if (along === dy && !fits.matches) return;
+				if (Math.abs(along) < 50 || Math.abs(along) < Math.abs(across) * 1.5) return;
+				step(along < 0 ? 1 : -1, along === dx ? 'x' : 'y');
 			},
 			{ passive: true },
+		);
+
+		// The same with a mouse wheel or trackpad in a narrow window: one piece per push.
+		let rested = 0;
+		viewer.addEventListener(
+			'wheel',
+			(event) => {
+				if (!fits.matches || event.ctrlKey || isGrid()) return;
+				event.preventDefault();
+				const axis = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? 'x' : 'y';
+				const push = axis === 'x' ? event.deltaX : event.deltaY;
+				if (Math.abs(push) < 15 || event.timeStamp < rested) return;
+				rested = event.timeStamp + 450;
+				step(Math.sign(push), axis);
+			},
+			{ passive: false },
 		);
 
 		pieces.slice(1, 4).forEach((piece) => {
@@ -234,19 +1169,228 @@ const pieces = await Promise.all(
 		min-height: 26rem;
 	}
 	.viewer {
+		position: relative;
 		flex: 1;
 		min-height: 0;
-		padding: 1.25rem var(--gutter) 1rem;
+		padding: 0.75rem var(--gutter) 0.5rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+	/* The media: a dropdown on phones, a row above the piece on tablets, a column beside it on desktop. */
+	.media {
+		position: relative;
+		z-index: 2;
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		/* Solid, so pieces pass behind it when the view changes. */
+		background: var(--bg);
+	}
+	/* Lifted out of the page while the pieces travel between views, so they pass under it, not over it. */
+	:global(html.view-shift) .media {
+		view-transition-name: work-media;
+	}
+	.media button {
+		flex: none;
+		padding: 0.4rem 0;
+		border: 0;
+		background: none;
+		font-family: var(--display);
+		font-size: 1.5rem;
+		line-height: 1;
+		letter-spacing: 0.06em;
+		color: var(--strong);
+		cursor: pointer;
+	}
+	.media .picker {
+		color: var(--accent);
+	}
+	/*
+	 * As on the about page: the letters are cut out of a white strip with a pool of pink in it,
+	 * which the script moves along the list. --ripple is how far the wavy edges reach, nothing at
+	 * rest, and --flow runs the waves along them. The wave pictures cannot read --accent: #f483e0.
+	 */
+	@property --ripple {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@property --flow {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@property --pink-from {
+		syntax: '<length-percentage>';
+		inherits: false;
+		initial-value: 0%;
+	}
+	@property --pink-to {
+		syntax: '<length-percentage>';
+		inherits: false;
+		initial-value: 0%;
+	}
+	.media-list button {
+		padding-inline: 0.1em;
+		margin-inline: -0.1em;
+		background:
+			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23f483e0' d='M0 0H50C110 17 110 33 50 50S-10 83 50 100H0Z'/%3E%3C/svg%3E")
+				calc(var(--pink-to) - 1px) var(--flow) / var(--ripple) 0.9em repeat-y,
+			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23f483e0' d='M100 0H50C110 17 110 33 50 50S-10 83 50 100H100Z'/%3E%3C/svg%3E")
+				calc(var(--pink-from) - var(--ripple) + 1px) calc(-1 * var(--flow)) / var(--ripple) 0.9em repeat-y,
+			linear-gradient(
+				to right,
+				transparent var(--pink-from),
+				var(--accent) var(--pink-from) var(--pink-to),
+				transparent var(--pink-to)
+			),
+			var(--strong);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+	.media-list button[aria-current] {
+		--pink-to: 100%;
+	}
+	/* Not pink on hover: the colour only arrives when the name is chosen. */
+	.media-list button:hover:not([aria-current]) {
+		text-decoration: underline var(--accent) 1px;
+		text-underline-offset: 0.25em;
+	}
+	/* Desktop: the names are stacked, so the pink runs down the column, its waves along the top and bottom. */
+	@media (min-width: 70rem) {
+		.media-list button {
+			background:
+				url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23f483e0' d='M0 0V50C17 110 33 110 50 50S83 -10 100 50V0Z'/%3E%3C/svg%3E")
+					var(--flow) calc(var(--pink-to) - 1px) / 0.9em var(--ripple) repeat-x,
+				url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23f483e0' d='M0 100V50C17 110 33 110 50 50S83 -10 100 50V100Z'/%3E%3C/svg%3E")
+					calc(-1 * var(--flow)) calc(var(--pink-from) - var(--ripple) + 1px) / 0.9em var(--ripple) repeat-x,
+				linear-gradient(
+					to bottom,
+					transparent var(--pink-from),
+					var(--accent) var(--pink-from) var(--pink-to),
+					transparent var(--pink-to)
+				),
+				var(--strong);
+			-webkit-background-clip: text;
+			background-clip: text;
+		}
+	}
+	/* High-contrast modes draw text in their own colours. */
+	@media (forced-colors: active) {
+		.media-list button {
+			color: ButtonText;
+		}
+		.media-list button[aria-current] {
+			color: Highlight;
+		}
+	}
+	.picker {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-height: 2.75rem;
+	}
+	/* The site's play triangle, turned to point down at the list, and up while it is open. */
+	.picker::after {
+		content: '';
+		border-top: 0.5rem solid currentColor;
+		border-inline: 0.33rem solid transparent;
+		transition: rotate 0.2s ease;
+	}
+	.media[data-open] .picker::after {
+		rotate: 180deg;
+	}
+	/* The two view icons. */
+	.views {
+		display: flex;
+	}
+	.views button {
+		display: grid;
+		place-items: center;
+		width: 2.5rem;
+		height: 2.5rem;
+		padding: 0;
+	}
+	.views button[aria-pressed='true'] {
+		color: var(--accent);
+	}
+	.views path {
+		fill: currentColor;
+	}
+	/* Lines the second icon up with the edge of the page on phones. */
+	@media (max-width: 47.99rem) {
+		.views {
+			margin-right: -0.5rem;
+		}
+	}
+	/* Drops over the piece as a solid panel, like the main menu. */
+	@media (max-width: 47.99rem) {
+		.media-list {
+			position: absolute;
+			inset: 100% calc(-1 * var(--gutter)) auto;
+			display: grid;
+			padding: 0.25rem var(--gutter) 1rem;
+			background: var(--bg);
+			border-bottom: 1px solid var(--rule);
+			/* Unrolls rather than fades, so the page never shows through the words. */
+			visibility: hidden;
+			clip-path: inset(0 0 100%);
+			transition:
+				clip-path 0.22s ease-out,
+				visibility 0s 0.22s;
+		}
+		.media-list button {
+			min-height: 2.75rem;
+			text-align: left;
+		}
+		/* The button above already shows the current one. */
+		.media-list button[aria-current] {
+			display: none;
+		}
+		.media[data-open] .media-list {
+			visibility: visible;
+			clip-path: inset(0);
+			transition: clip-path 0.22s ease-out;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.picker::after,
+		.media-list,
+		.media[data-open] .media-list {
+			transition: none;
+		}
 	}
 	figure {
 		margin: 0;
-		height: 100%;
+		flex: 1;
+		min-height: 0;
 		display: flex;
 		flex-direction: column-reverse;
 		gap: 0.75rem;
 	}
 	figure[hidden] {
 		display: none;
+	}
+	/* While one piece slides out and the next in; the edges keep them off the words and the strip. */
+	.leaving {
+		position: absolute;
+		pointer-events: none;
+	}
+	.leaving figcaption {
+		visibility: hidden;
+	}
+	:is(.leaving, .arriving) .stage {
+		clip-path: inset(-0.75rem calc(-1 * var(--gutter)));
+	}
+	/* Swipes step through the pieces here, so the browser leaves them alone (see fits, above). */
+	@media (max-width: 47.99rem) and (min-height: 30.25rem) {
+		figure,
+		figure * {
+			touch-action: pinch-zoom;
+		}
 	}
 
 	.stage {
@@ -270,6 +1414,10 @@ const pieces = await Promise.all(
 		height: 100%;
 		background: var(--placeholder);
 	}
+	/* Fills its box, which trims off any black bands baked into the file. */
+	.stage video {
+		object-fit: cover;
+	}
 
 	figcaption {
 		display: grid;
@@ -277,13 +1425,6 @@ const pieces = await Promise.all(
 		font-size: 0.875rem;
 		line-height: 1.6;
 		color: var(--muted);
-	}
-	.medium {
-		font-family: var(--display);
-		font-size: 1.5rem;
-		line-height: 1.1;
-		letter-spacing: 0.06em;
-		color: var(--accent);
 	}
 	.title {
 		color: var(--fg);
@@ -294,52 +1435,244 @@ const pieces = await Promise.all(
 	}
 
 	.strip {
-		list-style: none;
-		margin: 0;
 		padding: 1rem var(--gutter);
 		display: flex;
-		gap: 4px;
+		/* A wider gap between one medium and the next. */
+		gap: 1.25rem;
 		overflow-x: auto;
 		scrollbar-width: none;
+	}
+	.strip ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		gap: 4px;
+	}
+	/* On phones the dropdown above already says this. */
+	.strip h2 {
+		display: none;
+	}
+	/* The selection circle. Two layers: the first turns black white and white black, the second tints white pink. */
+	.lens {
+		display: none;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.lens {
+			--size: 3rem;
+			display: block;
+			position: fixed;
+			top: 0;
+			left: 0;
+			z-index: 50;
+			width: var(--size);
+			height: var(--size);
+			margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+			border-radius: 50%;
+			pointer-events: none;
+			opacity: 0;
+			scale: 0.4;
+			transition:
+				opacity 0.2s ease,
+				scale 0.25s cubic-bezier(0.3, 0.7, 0.3, 1),
+				width 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+				height 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+				margin 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+		}
+		.lens-invert {
+			background: #fff;
+			mix-blend-mode: difference;
+		}
+		.lens-tint {
+			background: var(--accent);
+			mix-blend-mode: multiply;
+		}
+		:global(html[data-lens]) .lens {
+			opacity: 1;
+			scale: 1;
+		}
+		:global(html[data-lens-big]) .lens {
+			--size: 9rem;
+		}
+		/* Out of the way while the pictures change places. */
+		:global(html.view-shift) .lens {
+			opacity: 0;
+		}
+	}
+	/*
+	 * Her name, cut down to the circle's size and place and kept off everything on the page, so white
+	 * letters show inside the pink only where the background is bare.
+	 */
+	.signature {
+		display: none;
+	}
+	@property --signature-r {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.signature {
+			--signature-r: 0px;
+			display: block;
+			position: fixed;
+			inset: 0;
+			z-index: 51; /* Over the circle, which would otherwise turn the white black. */
+			overflow: hidden;
+			pointer-events: none;
+			clip-path: circle(var(--signature-r) at var(--lx, -100px) var(--ly, -100px));
+			transition: --signature-r 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+		}
+		.signature-cut {
+			position: absolute;
+			inset: 0;
+		}
+		.signature-rows {
+			translate: 0 var(--sy, 0px);
+			font-family: var(--display);
+			font-size: 2.5rem;
+			line-height: 1.25;
+			color: #fff;
+			white-space: nowrap;
+		}
+		.signature-rows p {
+			margin: 0;
+		}
+		.signature-rows p:nth-child(even) {
+			margin-left: -3.2em;
+		}
+		:global(html[data-lens]) .signature {
+			--signature-r: 1.5rem;
+		}
+		:global(html[data-lens-big]) .signature {
+			--signature-r: 4.5rem;
+		}
+		:global(html.view-shift) .signature {
+			--signature-r: 0px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.lens {
+			transition: opacity 0.2s ease;
+		}
+	}
+	@media (forced-colors: active) {
+		.signature,
+		.lens {
+			display: none !important;
+		}
+	}
+	.strip[data-hold] h2 {
+		opacity: 0;
 	}
 	.strip::-webkit-scrollbar {
 		display: none;
 	}
 	.strip li {
 		flex: none;
-		width: 6rem;
 	}
 	.strip a {
 		display: block;
 	}
+	/* In the gap rather than over the art, where it could get lost in the colours. */
 	.strip a:focus-visible {
-		outline-offset: -3px;
+		position: relative;
+		z-index: 1;
+		outline-width: 3px;
+		outline-offset: 2px;
 	}
+	/* Every frame is the same height and as wide as its own shape, so nothing is cropped. */
 	.strip img {
-		width: 100%;
-		aspect-ratio: 3 / 2;
+		height: var(--frame, 4rem);
+		width: calc(var(--frame, 4rem) * var(--ratio));
+		max-width: none;
 		object-fit: cover;
 		background: var(--placeholder);
 	}
-	/* The same play triangle as the navigation points at the current frame; the art is left alone. */
+	/*
+	 * The current frame is pulled out of the strip towards the piece, like a slide drawn from a
+	 * stack, with a short pink line beside it. Up out of the row on phones, out to the left beside
+	 * the column on wider screens. Nothing is dimmed, so every piece keeps its colour.
+	 */
 	.strip a {
 		position: relative;
+		transition: translate 0.3s cubic-bezier(0.3, 0.7, 0.3, 1);
 	}
-	.strip a[aria-current]::before {
+	.strip a::before {
 		content: '';
 		position: absolute;
-		bottom: calc(100% + 0.3rem);
-		left: 50%;
-		translate: -50% 0;
-		border-top: 0.5rem solid var(--accent);
-		border-inline: 0.33rem solid transparent;
+		background: var(--accent);
+		/* Phones: under the frame. */
+		inset: auto 25% -0.5rem;
+		height: 2px;
+		scale: 0 1;
+		transition: scale 0.3s cubic-bezier(0.3, 0.7, 0.3, 1);
+	}
+	.strip a[aria-current] {
+		translate: 0 -0.5rem;
+	}
+	.strip a[aria-current]::before {
+		scale: 1;
+	}
+	/* One at a time: the new frame waits for the old one to slide back into line before it comes out. */
+	.strip a[aria-current],
+	.strip a[aria-current]::before {
+		transition-delay: 0.22s;
+	}
+	@media (min-width: 48rem) {
+		/* Beside the column: to the left of the frame, running down its middle. */
+		.strip a::before {
+			inset: 25% auto 25% -0.6rem;
+			width: 2px;
+			height: auto;
+			scale: 1 0;
+		}
+		.strip a[aria-current] {
+			translate: -0.9rem 0;
+		}
+		/*
+		 * Down the side, every frame is a square, and only the current one opens out to its full shape,
+		 * in step with being pulled out. Scrolling leaves that growth out (see growth() above).
+		 */
+		.strip img {
+			width: var(--frame);
+			object-fit: cover;
+			transition:
+				width 0.3s cubic-bezier(0.3, 0.7, 0.3, 1),
+				height 0.3s cubic-bezier(0.3, 0.7, 0.3, 1);
+		}
+		.strip a[aria-current] img {
+			/* Wide pieces open out sideways, tall ones downwards. */
+			width: calc(var(--frame) * max(1, var(--ratio)));
+			height: calc(var(--frame) * max(1, 1 / var(--ratio)));
+			transition-delay: 0.22s;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.strip a,
+		.strip a::before,
+		.strip a[aria-current],
+		.strip a[aria-current]::before,
+		.strip img {
+			transition: none;
+		}
+	}
+	/* High-contrast modes: an outline as well. */
+	@media (forced-colors: active) {
+		.strip a[aria-current] {
+			outline: 2px solid Highlight;
+		}
+		.strip a::before {
+			background: Highlight;
+		}
 	}
 
 	/* Wider screens: the strip runs down the right and scrolls with the page. */
 	@media (min-width: 48rem) {
 		.reel {
 			/* The viewer fills the space left of the strip. */
-			--strip: clamp(7rem, 13vw, 11rem);
+			--frame: clamp(4.5rem, 8.5vw, 7.25rem);
+			--strip: calc(var(--frame) * var(--widest));
 			display: grid;
 			align-items: start;
 			height: auto;
@@ -349,13 +1682,22 @@ const pieces = await Promise.all(
 		}
 		.viewer {
 			grid-area: 1 / 1;
+			gap: 1.25rem;
 			position: sticky;
 			top: var(--header-h);
 			height: calc(100svh - var(--header-h));
-			padding: clamp(1.5rem, 5vh, 3.5rem) var(--strip) clamp(1.5rem, 5vh, 3.5rem) 0;
+			padding: clamp(1.5rem, 5vh, 3.5rem) var(--strip) 1.25rem 0;
 		}
+		.picker {
+			display: none;
+		}
+		.media-list {
+			display: flex;
+			gap: 1.25rem;
+		}
+		/* The same gap to the strip as to the edge of the screen. */
 		.stage {
-			margin-inline: clamp(1.25rem, 3vw, 2rem);
+			margin-right: var(--gutter);
 		}
 		.statement {
 			display: block;
@@ -368,32 +1710,352 @@ const pieces = await Promise.all(
 			position: relative;
 			z-index: 1;
 			flex-direction: column;
+			gap: 1.5rem;
 			overflow: visible;
-			padding: 4px 0;
+			padding: 0 0 4px;
 		}
-		.strip li {
-			width: 100%;
+		/* Lined up along the edge of the page. */
+		.strip ul {
+			flex-direction: column;
+			align-items: flex-end;
+			/*
+			 * Scrolling the page moves from frame to frame, so each frame needs about one turn of a
+			 * mouse wheel (100px or so) of room, or one turn passes over a piece on narrower screens.
+			 */
+			gap: max(4px, 7.75rem - var(--frame));
 		}
-		.strip a[aria-current]::before {
-			inset: 50% calc(100% + 0.5rem) auto auto;
-			translate: 0 -50%;
-			border: 0 solid transparent;
-			border-block-width: 0.33rem;
-			border-left: 0.5rem solid var(--accent);
+		/* Tabbing to a frame stops it below the bar and the label, not behind them. */
+		.strip a {
+			scroll-margin-top: 3rem;
+		}
+		/* Each label stays in view under the bar while its frames scroll past. */
+		.strip h2 {
+			display: block;
+			position: sticky;
+			top: var(--header-h);
+			z-index: 1;
+			margin: 0 0 2px;
+			padding: 0.6rem 0;
+			/* See-through: the frames show behind the name as they scroll under it. */
+			background: none;
+			pointer-events: none;
+			font-size: 1.25rem;
+			/* A touch heavier, so there is a little more letter for the picture to show through. */
+			-webkit-text-stroke: 0.02em #fff;
+			line-height: 1;
+			letter-spacing: 0.06em;
+			white-space: nowrap;
+			text-align: right;
+			/* Like an x-ray: white on the black page, and over a picture the letters show it with its colours inverted. */
+			color: #fff;
+			mix-blend-mode: difference;
 		}
 	}
 
-	/* With room to spare, the caption moves beside the piece. Equal margins keep the piece centred. */
+	/* The grid view. Each piece keeps its own shape; a row shares out its spare width, so all its pieces are one height. */
+	.reel:not([data-view='grid']) .grid,
+	.reel[data-view='grid'] :is(figure, .strip) {
+		display: none;
+	}
+	.grid {
+		--row: 8.5rem;
+		padding: 0.5rem var(--gutter) 3rem;
+	}
+	.grid section {
+		scroll-margin-top: calc(var(--header-h) + 4.5rem);
+	}
+	.grid section + section {
+		margin-top: 2.25rem;
+	}
+	.grid h2 {
+		margin-bottom: 0.75rem;
+		font-size: 1.5rem;
+		color: var(--strong);
+	}
+	.grid ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	/* Takes up the rest of the last row, so a few leftover pieces are not blown up to fill it. */
+	.grid ul::after {
+		content: '';
+		flex: 1000 1 0;
+	}
+	.grid li {
+		flex: var(--ratio) 1 calc(var(--ratio) * var(--row));
+		max-width: 100%;
+	}
+	.grid a {
+		position: relative;
+		display: block;
+		scroll-margin-block: calc(var(--header-h) + 5rem) 1rem;
+	}
+	.grid img {
+		width: 100%;
+		aspect-ratio: var(--ratio);
+		object-fit: cover;
+		background: var(--placeholder);
+	}
+	.grid a:hover {
+		box-shadow: 0 0 0 2px var(--accent);
+	}
+	/* Everything moves together when a piece opens, so nothing passes over anything else. */
+	.grid {
+		position: relative;
+		overflow-x: clip;
+	}
+	.grid :is(li, h2) {
+		transform-origin: 0 0;
+		transition:
+			translate 0.6s cubic-bezier(0.22, 0.7, 0.2, 1),
+			scale 0.6s cubic-bezier(0.22, 0.7, 0.2, 1);
+	}
+	.grid[data-still] :is(li, h2) {
+		transition: none;
+	}
+	/* The medium names step aside while a piece is open, rather than being half pushed off the page. */
+	.grid h2 {
+		transition:
+			translate 0.6s cubic-bezier(0.22, 0.7, 0.2, 1),
+			opacity 0.25s ease-out 0.25s;
+	}
+	.grid[data-expanded] h2 {
+		opacity: 0;
+		transition:
+			translate 0.6s cubic-bezier(0.22, 0.7, 0.2, 1),
+			opacity 0.2s ease-out;
+	}
+	.grid li[data-open] {
+		position: relative;
+		z-index: 1;
+	}
+	.grid li[data-open] a:hover {
+		box-shadow: none;
+	}
+	.opened {
+		position: absolute;
+		z-index: 1;
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 1rem;
+		padding-top: 0.75rem;
+		font-size: 0.875rem;
+		color: var(--muted);
+		animation: details-in 0.3s 0.35s both;
+	}
+	/* Its own display would otherwise keep it on screen after closing. */
+	.opened[hidden] {
+		display: none;
+	}
+	.opened p {
+		margin: 0;
+	}
+	.opened button {
+		flex: none;
+		background: none;
+		border: 0;
+		padding: 0.25rem;
+		font-family: var(--display);
+		font-size: 1.25rem;
+		letter-spacing: 0.08em;
+		color: var(--strong);
+		cursor: pointer;
+	}
+	.opened button:hover {
+		color: var(--accent);
+	}
+	@keyframes details-in {
+		from {
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.grid :is(li, h2) {
+			transition: none;
+		}
+		.opened {
+			animation: none;
+		}
+	}
+	/* Films carry the site's play triangle. */
+	.film::after {
+		content: '';
+		position: absolute;
+		/* In the middle, where it lands on the picture even if the still has black bars. */
+		inset: 0;
+		width: 0;
+		height: 0;
+		margin: auto;
+		border-left: 0.9rem solid #fff;
+		border-block: 0.6rem solid transparent;
+		filter: drop-shadow(0 0 2px #000);
+	}
+	/* The page scrolls as usual, with the media and icons staying in reach under the bar. */
+	.reel[data-view='grid'] {
+		display: block;
+		height: auto;
+	}
+	.reel[data-view='grid'] .viewer {
+		position: sticky;
+		z-index: 2;
+		top: var(--header-h);
+		height: auto;
+		padding-block: 0.5rem;
+		background: var(--bg);
+	}
+	@media (min-width: 48rem) {
+		.grid {
+			--row: clamp(11rem, 17vw, 16rem);
+			/* Just room for the pink hover outline on the pieces at either edge, which the grid would cut off. */
+			padding-inline: 2px;
+			margin-inline: -2px;
+		}
+		.reel[data-view='grid'] .viewer {
+			padding-right: 0;
+		}
+	}
+	/* Desktop: the media stay in their column on the left, beside the grid. */
 	@media (min-width: 70rem) {
+		.reel[data-view='grid'] {
+			display: grid;
+			grid-template-columns: 8.75rem minmax(0, 1fr);
+			column-gap: clamp(2rem, 4vw, 4rem);
+		}
+		.reel[data-view='grid'] .viewer {
+			padding-top: clamp(1.5rem, 5vh, 3.5rem);
+		}
+		.reel[data-view='grid'] .media {
+			position: static;
+			/* Over its column and the gap, as in the list, so the names hold still when the view changes. */
+			width: calc(100% + var(--gutter) + clamp(2rem, 4vw, 4rem));
+			margin-left: calc(-1 * var(--gutter));
+		}
+		.grid {
+			padding-top: clamp(1.5rem, 5vh, 3.5rem);
+		}
+		/* Over the media's black once settled, so the hover outline on the first piece of a row shows. */
+		:global(html:not(.view-shift)) .reel[data-view='grid'] .grid {
+			z-index: 2;
+		}
+		.grid section {
+			scroll-margin-top: calc(var(--header-h) + 1.5rem);
+		}
+		.grid a {
+			scroll-margin-block: calc(var(--header-h) + 1rem) 1rem;
+		}
+	}
+
+	/* Tablets: the media centred above, and each piece and its words just below them. */
+	@media (min-width: 48rem) and (max-width: 69.99rem) {
+		/* The words under the piece keep the piece's gap to the strip, clear of a frame pulled out of it. */
+		figcaption {
+			margin-right: var(--gutter);
+		}
+		/* The media sit centred over the piece, which has the same gap on its right. */
+		.media {
+			flex-direction: column;
+			gap: 0.25rem;
+			/* Reaches up to the bar, so nothing shows around it as pieces pass behind. */
+			margin: -0.75rem var(--gutter) -0.5rem 0;
+			padding-block: 0.75rem 0.5rem;
+		}
+		.reel[data-view='grid'] .media {
+			margin-right: 0;
+		}
+		.views {
+			order: -1;
+		}
+		.viewer {
+			padding-top: 0.75rem;
+		}
+		.media-list {
+			justify-content: center;
+			gap: clamp(0.9rem, 2vw, 1.25rem);
+		}
+		.grid section {
+			scroll-margin-top: calc(var(--header-h) + 6.5rem);
+		}
+		/*
+		 * The piece's space is its own shape, shrinking to fit when the piece is tall, and the
+		 * piece sits just under the media with its words right below it. A wide piece no longer
+		 * floats in a tall box with empty space above it; what is left over goes below.
+		 * (The figure runs bottom to top, so its end is the top.)
+		 */
+		figure {
+			justify-content: flex-end;
+		}
+		.stage {
+			flex: 0 1 auto;
+			aspect-ratio: var(--ratio);
+			max-width: calc(100% - var(--gutter));
+		}
+	}
+
+	/* With room to spare, the list and caption sit beside the piece, which is centred between them and the strip. */
+	@media (min-width: 70rem) {
+		.viewer {
+			padding-bottom: clamp(1.5rem, 5vh, 3.5rem);
+		}
+		.media {
+			position: absolute;
+			z-index: 1;
+			left: 0;
+			/*
+			 * Its solid black reaches out to the pieces and a little above and below, so the name hidden in
+			 * the background never shows right beside the media when the mouse circle is over them.
+			 */
+			left: calc(-1 * var(--gutter));
+			width: calc(var(--gutter) + 8.75rem + clamp(2rem, 4vw, 4rem));
+			margin-block: -3rem -1.5rem;
+			padding: 3rem clamp(2rem, 4vw, 4rem) 1.5rem var(--gutter);
+			display: block;
+		}
+		.views {
+			margin: 0.75rem 0 0 -0.6rem;
+		}
+		.media-list {
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 0.35rem;
+		}
 		figure {
 			display: grid;
-			grid-template-columns: 10rem minmax(0, 1fr) 10rem;
+			/* The width of the list of media, so the piece is centred between its words and the strip. */
+			grid-template-columns: 8.75rem minmax(0, 1fr);
+			gap: 0;
+		}
+		figure:has(.statement) {
+			grid-template-columns: 10rem minmax(0, 1fr);
 		}
 		figcaption {
 			align-self: end;
 		}
 		.stage {
 			height: 100%;
+			margin-inline: clamp(2rem, 4vw, 4rem);
+		}
+	}
+	/* Short laptop screens: room for the list of media above the longest caption. */
+	@media (min-width: 70rem) and (max-height: 46rem) {
+		figure:has(.statement) {
+			grid-template-columns: 11.5rem minmax(0, 1fr);
+		}
+		figcaption {
+			font-size: 0.8125rem;
+			line-height: 1.5;
+		}
+		.media-list {
+			gap: 0;
+		}
+	}
+	@media (min-width: 70rem) and (max-height: 38rem) {
+		.statement {
+			display: none;
 		}
 	}
 </style>

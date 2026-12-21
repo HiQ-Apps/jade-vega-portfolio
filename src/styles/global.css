@@ -1,45 +1,47 @@
 @import '@fontsource/courier-prime/latin-400.css';
 @import '@fontsource/courier-prime/latin-400-italic.css';
 @import '@fontsource/courier-prime/latin-700.css';
+@import '@fontsource/pirata-one/latin-400.css';
 
+/*
+ * Pirata One's capital V reads as a U, which turns her surname into "Uega". This
+ * one-letter font replaces it. It is modified from Pirata One under the OFL.
+ */
 @font-face {
-	font-family: 'Alagard';
-	src:
-		url('../assets/fonts/alagard.woff2') format('woff2'),
-		url('../assets/fonts/alagard.ttf') format('truetype');
+	font-family: 'Jade Initial';
+	src: url('../assets/fonts/jade-initial.woff2') format('woff2');
+	unicode-range: U+56;
 	font-display: swap;
 }
 
 :root {
 	/*
-	 * White paper with near-black type. Her original pink is too pale to read on
-	 * white, so text and rules use a deeper version of it; the original is kept
-	 * as --blossom for use over the home video.
+	 * Black, as in a dark room with the film running, so the art stands out. Her
+	 * original pink, --blossom, reads well on it, so it is the accent everywhere.
 	 */
-	--bg: #fff;
-	--fg: #1d1220;
-	--strong: #000;
-	--muted: #6b5769;
-	--accent: #cc2b98;
+	--bg: #000;
+	--fg: #e9dfe8;
+	--strong: #fff;
+	--muted: #b3a1b1;
 	--blossom: #f483e0;
-	--link: #3346c9;
-	--focus: #3346c9;
-	--placeholder: #f4eef3;
-	--rule: rgb(204 43 152 / 0.3);
+	--accent: var(--blossom);
+	--link: #aab6ff;
+	--focus: #dfe866;
+	--placeholder: #171117;
+	--rule: rgb(244 131 224 / 0.35);
 
-	--display: 'Alagard', 'Courier Prime', serif;
+	--display: 'Jade Initial', 'Pirata One', 'Courier Prime', serif;
 	/* A typewriter face, after the typed pages in her artist books. */
 	--body: 'Courier Prime', 'Courier New', monospace;
 
-	/* Alagard is a pixel face, so display sizes step in multiples of its 16px grid. */
 	--d1: 1.5rem;
 	--d2: 2rem;
-	--d3: 3rem;
+	--d3: 3.5rem;
 	--d4: clamp(3rem, 9vw, 6rem);
 
 	--gutter: clamp(1.25rem, 4vw, 3.5rem);
 	--header-h: 4.25rem;
-	color-scheme: light;
+	color-scheme: dark;
 }
 
 *,
@@ -152,6 +154,10 @@ html {
 [data-shift='contact'] {
 	view-transition-name: nav-contact;
 }
+/* In the open phone menu the links belong to the menu, so they leave with it in one piece. */
+.site-header[data-open] [data-shift] {
+	view-transition-name: none;
+}
 /* Inner pages only: on the home page the frame holds the footage, which belongs to the backdrop. */
 .has-header .frame {
 	view-transition-name: page-content;
@@ -207,8 +213,8 @@ html.hero-shift::view-transition-new(nav-contact) {
 
 /*
  * Leaving home, in three beats:
- * 1. the footage fades to plain white (the role and tape readout go with it, and
- *    the links turn black so they stay visible);
+ * 1. the footage fades to black (the role and tape readout go with it, and
+ *    the links stay);
  * 2. the name rises to the bar with its underline beneath it, and the links follow;
  *    once they have landed the underline extends across the page as the bar's edge;
  * 3. the page content fades in.
@@ -259,7 +265,7 @@ html.hero-shift::view-transition-group(page-content) {
 	animation-delay: 1.4s;
 }
 
-/* The bar is white on white by now, so it can appear unseen rather than as a strip over the footage. */
+/* The bar is the same colour as the page behind it by now, so it can appear unseen rather than as a strip over the footage. */
 html.hero-shift::view-transition-old(site-header),
 html.hero-shift::view-transition-new(site-header) {
 	animation-duration: 0.2s !important;
@@ -286,7 +292,7 @@ html.hero-shift::view-transition-group(play-arrow) {
 
 /*
  * Returning home is the same three beats backwards:
- * 1. the page content fades out, leaving white, and the bar's edge draws in until
+ * 1. the page content fades out, leaving black, and the bar's edge draws in until
  *    it is only as wide as the name;
  * 2. the links, then the name with its underline, drop to their hero positions (the
  *    name switches to its hero lettering before it grows, so it stays sharp);
@@ -343,7 +349,7 @@ html.hero-shift.from-inside::view-transition-new(site-header) {
 	animation-delay: 0.5s !important;
 }
 
-/* The triangle runs back once the links have dropped clear, and turns white with the footage. */
+/* The triangle runs back once the links have dropped clear, and turns white as the footage returns. */
 html.hero-shift.from-inside::view-transition-old(play-arrow),
 html.hero-shift.from-inside::view-transition-new(play-arrow) {
 	animation-duration: 0.45s !important;
@@ -355,6 +361,163 @@ html.hero-shift.from-inside::view-transition-group(play-arrow) {
 	animation-duration: 0.6s;
 	animation-delay: 0.85s;
 	animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/*
+ * Work <-> about (motion.ts adds .page-shift): the page dims to black like the end of a reel,
+ * and the next one develops out of the dark, the way the portrait does on the about page.
+ * The bar stays where it is; only the pink moves from one link to the other.
+ */
+@media (prefers-reduced-motion: no-preference) {
+	html.page-shift::view-transition-old(page-content) {
+		animation: reel-out 0.26s ease-in both;
+	}
+	html.page-shift::view-transition-new(page-content) {
+		animation: reel-in 0.75s 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	/* The about page brings itself in, so its picture just waits under the fade. */
+	html.page-shift.to-about::view-transition-new(page-content) {
+		animation: none;
+	}
+	html.page-shift::view-transition-group(page-content) {
+		animation: none;
+	}
+}
+@keyframes reel-out {
+	to {
+		opacity: 0;
+		filter: brightness(0.2) contrast(1.4) saturate(0.3);
+	}
+}
+@keyframes reel-in {
+	from {
+		opacity: 0;
+		filter: brightness(0) contrast(1.5) saturate(0);
+	}
+	45% {
+		opacity: 1;
+		filter: brightness(0.75) contrast(1.2) saturate(0.15);
+	}
+}
+
+/*
+ * Work page, switching between the list and the grid. The chosen piece and the ones seen in
+ * both views travel between their two places, and the others slide off or onto the screen,
+ * all along paths set in work.astro. The headings fade.
+ */
+html.view-shift .has-header .frame {
+	view-transition-name: none;
+}
+html.view-shift::view-transition-group(piece),
+html.view-shift::view-transition-group(*.flying) {
+	animation: none;
+	transform-origin: 0 0;
+}
+/* The chosen piece passes over the others, and the bar stays over them all. */
+html.view-shift::view-transition-group(piece) {
+	z-index: 1;
+}
+html.view-shift::view-transition-group(site-header),
+html.view-shift::view-transition-group(work-media) {
+	z-index: 2;
+}
+html.view-shift::view-transition-group(wordmark),
+html.view-shift::view-transition-group(nav-rule),
+html.view-shift::view-transition-group(nav-work),
+html.view-shift::view-transition-group(nav-about),
+html.view-shift::view-transition-group(nav-contact) {
+	z-index: 3;
+}
+/* Frames in the strip are cropped and the grid is not, so each picture is cropped to fit on the way, never stretched. */
+html.view-shift::view-transition-old(*.flying),
+html.view-shift::view-transition-new(*.flying) {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	overflow: clip;
+	animation-duration: 0.15s;
+}
+/*
+ * Both pictures of a piece are the same, so only the larger one is shown, at full strength:
+ * the grid's for the ones that fly, the list's for the chosen one. No double image, no blur.
+ */
+html.to-grid::view-transition-new(*.flying),
+html.to-list::view-transition-old(*.flying),
+html.to-grid::view-transition-old(*.still),
+html.to-list::view-transition-new(*.still) {
+	animation: none;
+	mix-blend-mode: normal;
+	opacity: 1;
+}
+html.to-grid::view-transition-old(*.flying),
+html.to-list::view-transition-new(*.flying),
+html.to-grid::view-transition-new(*.still),
+html.to-list::view-transition-old(*.still) {
+	animation: none;
+	opacity: 0;
+}
+/* Pieces seen in only one of the views slide, at full strength. */
+html.view-shift::view-transition-old(*.flying):only-child,
+html.view-shift::view-transition-new(*.flying):only-child {
+	animation: none;
+	opacity: 1;
+}
+/* The media and icons hold still, over the pieces. On tablets, where the grid is wider, they slide to its middle. */
+html.view-shift .media {
+	view-transition-name: media;
+}
+html.view-shift::view-transition-group(media) {
+	z-index: 2;
+	background: var(--bg);
+	animation-duration: 0.35s;
+	animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1);
+}
+/* It stays wide until the pieces leaving by the top are gone. */
+html.to-list::view-transition-group(media) {
+	animation-delay: 0.33s;
+	animation-fill-mode: both;
+}
+html.view-shift::view-transition-old(media),
+html.view-shift::view-transition-new(media) {
+	width: 100%;
+	height: 100%;
+	object-fit: none;
+}
+html.view-shift::view-transition-old(root) {
+	animation-duration: 0.15s;
+}
+html.view-shift::view-transition-new(root) {
+	animation-duration: 0.24s;
+	animation-delay: 0.48s;
+	animation-fill-mode: both;
+}
+
+/* Leaving through the phone menu: it rolls up, solid, over the page that has arrived. */
+@media (prefers-reduced-motion: no-preference) {
+	/* The class is repeated to outrank the timings for going home, above. */
+	html.menu-shut.menu-shut.menu-shut::view-transition-old(site-header) {
+		animation:
+			menu-shut 0.25s ease-in both,
+			bar-out 0.12s 0.2s linear both !important;
+		mix-blend-mode: normal;
+	}
+	html.menu-shut.menu-shut.menu-shut::view-transition-new(site-header) {
+		animation: none !important;
+		mix-blend-mode: normal;
+	}
+}
+@keyframes bar-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes menu-shut {
+	from {
+		clip-path: inset(0 0 calc(-1 * var(--menu-height)));
+	}
+	to {
+		clip-path: inset(0);
+	}
 }
 
 /*

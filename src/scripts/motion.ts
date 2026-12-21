@@ -11,7 +11,7 @@ function heroIntro() {
 	if (!hero || document.documentElement.classList.contains('from-inside')) return;
 
 	// The name arrives letter by letter in hard steps, like a tape finding its picture.
-	const split = SplitText.create('.hero .name', { type: 'chars' });
+	const split = SplitText.create('.hero .name', { type: 'chars', aria: 'none' });
 	gsap.set('.hero .name', { autoAlpha: 1 });
 
 	gsap
@@ -105,6 +105,49 @@ document.addEventListener('astro:before-swap', (event) => {
 	if (!shift) return;
 	const { toHome } = shift;
 	event.viewTransition.ready.then(() => liftRule(toHome)).catch(() => {});
+});
+
+/*
+ * Choosing a page from the open phone menu: the menu rolls up over the new page. Its
+ * height is needed because the browser's picture of the bar includes the menu below it.
+ */
+document.addEventListener('astro:before-swap', (event) => {
+	const menu = document.querySelector<HTMLElement>('.site-header[data-open] .directory');
+	if (!menu) return;
+	const height = menu.offsetHeight;
+	const root = document.documentElement;
+	document.addEventListener(
+		'astro:after-swap',
+		() => {
+			root.style.setProperty('--menu-height', `${height}px`);
+			root.classList.add('menu-shut');
+		},
+		{ once: true },
+	);
+	event.viewTransition.finished.finally(() => {
+		root.classList.remove('menu-shut');
+		root.style.removeProperty('--menu-height');
+	});
+});
+
+/*
+ * Between the inner pages (work <-> about): a film cut. The page dims to black, then the
+ * next one develops out of it, never the two at once. The about page develops itself, so
+ * global.css leaves its picture alone (.to-about).
+ */
+document.addEventListener('astro:before-swap', (event) => {
+	const root = document.documentElement;
+	const path = (url: URL) => url.pathname.replace(/\/$/, '');
+	if (isHome(event.from) || isHome(event.to) || path(event.from) === path(event.to)) return;
+	document.addEventListener(
+		'astro:after-swap',
+		() => {
+			root.classList.add('page-shift');
+			root.classList.toggle('to-about', path(event.to) === '/about');
+		},
+		{ once: true },
+	);
+	event.viewTransition.finished.finally(() => root.classList.remove('page-shift', 'to-about'));
 });
 
 document.addEventListener('astro:after-swap', () => {

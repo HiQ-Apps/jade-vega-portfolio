@@ -1,6 +1,9 @@
 <dialog class="lightbox" aria-label="Artwork viewer">
-	<img alt="" />
+	{/* Sized from the piece's shape, so it never changes size while the picture loads. */}
+	<div class="lightbox-frame"><img alt="" /></div>
 	<p class="lightbox-caption"></p>
+	{/* Reads out each picture as the arrows step through them. */}
+	<p class="visually-hidden" role="status"></p>
 	<button type="button" class="prev" aria-label="Previous piece">‹</button>
 	<button type="button" class="next" aria-label="Next piece">›</button>
 	<button type="button" class="close" aria-label="Close viewer">close</button>
@@ -14,22 +17,45 @@
 		if (!dialog) return;
 
 		const img = dialog.querySelector('img')!;
+		const frame = dialog.querySelector('.lightbox-frame')!;
 		const caption = dialog.querySelector<HTMLElement>('.lightbox-caption')!;
+		const status = dialog.querySelector('[role="status"]')!;
 		let links: HTMLAnchorElement[] = [];
 		let index = 0;
+		const loaded = new Map<string, Promise<void>>();
+
+		/** Starts fetching a full-size picture once, so stepping to it later is instant. */
+		const fetchFull = (href: string) => {
+			if (!loaded.has(href)) {
+				const pic = new Image();
+				pic.src = href;
+				loaded.set(href, pic.decode().catch(() => {}));
+			}
+			return loaded.get(href)!;
+		};
 
 		const show = (i: number) => {
 			index = (i + links.length) % links.length;
 			const link = links[index];
-			img.src = link.href;
+			// Straight away, the picture already on the page; the sharp one replaces it once it is ready.
+			img.style.setProperty('--ratio', String(Number(link.dataset.width) / Number(link.dataset.height)));
+			const small = link.querySelector('img')?.currentSrc;
+			img.src = small || link.href;
+			fetchFull(link.href).then(() => {
+				if (links[index] === link) img.src = link.href;
+			});
+			// The pieces either side, ready for the next press.
+			[index - 1, index + 1].forEach((n) => fetchFull(links[(n + links.length) % links.length].href));
 			img.width = Number(link.dataset.width);
 			img.height = Number(link.dataset.height);
+			img.style.setProperty('--ratio', String(img.width / img.height));
 			img.alt = link.querySelector('img')?.alt ?? '';
 			caption.textContent =
 				[...(link.closest('figure')?.querySelectorAll('figcaption > :not(.statement)') ?? [])]
 					.map((part) => part.textContent)
 					.join(', ');
 			caption.hidden = !caption.textContent;
+			status.textContent = `${index + 1} of ${links.length}: ${img.alt}`;
 		};
 
 		document.querySelectorAll<HTMLAnchorElement>('a[data-lightbox]').forEach((link) =>
@@ -50,7 +76,7 @@
 		dialog.querySelector('.next')!.addEventListener('click', () => show(index + 1));
 		dialog.querySelector('.close')!.addEventListener('click', () => dialog.close());
 		dialog.addEventListener('click', (event) => {
-			if (event.target === dialog) dialog.close();
+			if (event.target === dialog || event.target === frame) dialog.close();
 		});
 		dialog.addEventListener('keydown', (event) => {
 			if (event.key === 'ArrowLeft') show(index - 1);
@@ -85,13 +111,21 @@
 	.lightbox::backdrop {
 		background: var(--bg);
 	}
-	.lightbox img {
-		max-width: 100%;
-		max-height: 100%;
-		width: auto;
-		height: auto;
-		object-fit: contain;
+	/* Fills the space above the caption; the picture is the largest box of its shape that fits. */
+	.lightbox-frame {
+		justify-self: stretch;
+		align-self: stretch;
 		min-height: 0;
+		container-type: size;
+		display: grid;
+		place-items: center;
+	}
+	.lightbox img {
+		width: min(100cqw, 100cqh * var(--ratio, 1));
+		height: auto;
+		aspect-ratio: var(--ratio, 1);
+		max-width: none;
+		object-fit: contain;
 	}
 	.lightbox-caption {
 		margin: 0;
@@ -113,16 +147,29 @@
 	.lightbox .close {
 		top: 0.9rem;
 		right: clamp(0.75rem, 3vw, 2rem);
-		font-size: 1.5rem;
+		font-size: 1.75rem;
 		letter-spacing: 0.12em;
 		padding: 0.4rem;
 	}
+	/* Tall targets down each side, easy to hit with a thumb, that answer the moment they are pressed. */
 	.lightbox .prev,
 	.lightbox .next {
-		top: 50%;
-		translate: 0 -50%;
-		font-size: 3rem;
-		padding: 1rem 0.75rem;
+		top: 3.5rem;
+		bottom: 2rem;
+		width: clamp(3rem, 8vw, 5.5rem);
+		display: grid;
+		place-items: center;
+		font-size: 3.5rem;
+		touch-action: manipulation;
+		/* Pressing quickly would otherwise select the arrow and paint it pink. */
+		user-select: none;
+		-webkit-tap-highlight-color: transparent;
+		transition: color 0.12s;
+	}
+	.lightbox .prev:active,
+	.lightbox .next:active {
+		color: var(--accent);
+		scale: 0.88;
 	}
 	.lightbox .prev {
 		left: 0;

@@ -15,6 +15,9 @@ const works = defineCollection({
 				image: image().optional(),
 				video: z.string().optional(),
 				poster: image().optional(),
+				// Height of black bands baked into the top and bottom of a video and its poster, in their
+				// own pixels. The page trims them off so the piece shows at its real shape.
+				bars: z.number().optional(),
 				title: z.string().optional(),
 				year: z.union([z.string(), z.number()]).optional(),
 				medium: z.string().optional(),

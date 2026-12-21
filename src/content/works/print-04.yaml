@@ -2,6 +2,8 @@ category: print
 order: 4
 video: /video/print.mp4
 poster: ../../assets/posters/print.jpg
+# The file is 1080x1920 with black bands above and below the 1080x1440 picture.
+bars: 240
 alt: "Video of twelve blue cloud prints hung in a grid on a wall"
 # Optional, shown as a caption when filled in:
 # title: 
