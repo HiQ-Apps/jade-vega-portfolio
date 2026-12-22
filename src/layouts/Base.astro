@@ -68,6 +68,19 @@ const inWork = path.startsWith('/work');
 		<meta property="og:image:alt" content={picture.alt} />
 		<meta name="twitter:card" content="summary_large_image" />
 		{jsonLd && <script is:inline type="application/ld+json" set:html={jsonLd} />}
+		{/* The paint colour picked last time, before anything is drawn, and again after each page change. */}
+		<script is:inline>
+			(() => {
+				const set = () => {
+					try {
+						const paint = localStorage.getItem('paint');
+						if (paint === 'lilac' || paint === 'mist' || paint === 'white') document.documentElement.dataset.paint = paint;
+					} catch {}
+				};
+				set();
+				document.addEventListener('astro:after-swap', set);
+			})();
+		</script>
 		<ClientRouter />
 	</head>
 	<body class:list={{ 'has-header': header }}>
@@ -81,6 +94,24 @@ const inWork = path.startsWith('/work');
 					<a class="wordmark" href="/" style="view-transition-name: wordmark">
 						Jade Vega
 					</a>
+
+					{/*
+					  * The paint's colour: a dot, the colour in use. Pressed, it opens into a little
+					  * flower: her three colours and white slide out from under it as four petals, the dot
+					  * staying on as its middle.
+					  */}
+					<div class="paint">
+						<button class="paint-toggle" type="button" aria-expanded="false" aria-controls="paint-choices">
+							<span class="visually-hidden">Paint colour</span>
+							<span class="paint-dot" aria-hidden="true" />
+						</button>
+						<div class="paint-choices" id="paint-choices" role="radiogroup" aria-label="Paint colour">
+							<button type="button" role="radio" data-paint="pink" style="--dot: var(--blossom); --dx: 0; --dy: -1; --turn: 0deg" aria-label="Pink"><span /></button>
+							<button type="button" role="radio" data-paint="lilac" style="--dot: var(--lilac); --dx: 1; --dy: 0; --turn: 90deg" aria-label="Lilac"><span /></button>
+							<button type="button" role="radio" data-paint="white" style="--dot: #fff; --dx: 0; --dy: 1; --turn: 0deg" aria-label="White"><span /></button>
+							<button type="button" role="radio" data-paint="mist" style="--dot: var(--mist); --dx: -1; --dy: 0; --turn: 90deg" aria-label="Blue"><span /></button>
+						</div>
+					</div>
 
 					{/* Phones and tablets only: opens the directory as a panel under the bar. */}
 					<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-menu">
@@ -198,13 +229,68 @@ const inWork = path.startsWith('/work');
 			if (link?.pathname.replace(/\/$/, '') === location.pathname.replace(/\/$/, '')) setOpen(false);
 		});
 
+		// The paint colour.
+		const paint = header.querySelector<HTMLElement>('.paint')!;
+		const opener = paint.querySelector<HTMLButtonElement>('.paint-toggle')!;
+		const choices = [...paint.querySelectorAll<HTMLButtonElement>('[role=radio]')];
+		const root = document.documentElement;
+		const mark = () => {
+			const now = root.dataset.paint ?? 'pink';
+			choices.forEach((choice) => {
+				const on = choice.dataset.paint === now;
+				choice.setAttribute('aria-checked', String(on));
+				choice.tabIndex = on ? 0 : -1;
+			});
+		};
+		mark();
+		const openPaint = (open: boolean) => {
+			paint.toggleAttribute('data-open', open);
+			opener.setAttribute('aria-expanded', String(open));
+		};
+		const choose = (name: string) => {
+			if (name === 'pink') delete root.dataset.paint;
+			else root.dataset.paint = name;
+			try {
+				localStorage.setItem('paint', name);
+			} catch {}
+			mark();
+			document.dispatchEvent(new Event('paintchange'));
+		};
+		opener.addEventListener('click', () => {
+			const open = !paint.hasAttribute('data-open');
+			openPaint(open);
+			if (open) choices.find((choice) => choice.tabIndex === 0)?.focus({ preventScroll: true });
+		});
+		choices.forEach((choice, i) => {
+			choice.addEventListener('click', () => {
+				choose(choice.dataset.paint!);
+				openPaint(false);
+				opener.focus({ preventScroll: true });
+			});
+			// Arrow keys move between the paints, as in any set of radio buttons.
+			choice.addEventListener('keydown', (event) => {
+				const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+				if (!step) return;
+				event.preventDefault();
+				const next = choices[(i + step + choices.length) % choices.length];
+				choose(next.dataset.paint!);
+				next.focus();
+			});
+		});
+
 		// Listeners on the document go away when the client router leaves this page.
 		const leaving = new AbortController();
 		document.addEventListener('astro:before-swap', () => leaving.abort(), { once: true });
 		document.addEventListener(
 			'keydown',
 			(event) => {
-				if (event.key !== 'Escape' || !header.hasAttribute('data-open')) return;
+				if (event.key !== 'Escape') return;
+				if (paint.hasAttribute('data-open')) {
+					openPaint(false);
+					opener.focus();
+					return;
+				}
+				if (!header.hasAttribute('data-open')) return;
 				setOpen(false);
 				toggle.focus();
 			},
@@ -214,6 +300,7 @@ const inWork = path.startsWith('/work');
 			'click',
 			(event) => {
 				if (!header.contains(event.target as Node)) setOpen(false);
+				if (!paint.contains(event.target as Node)) openPaint(false);
 			},
 			{ signal: leaving.signal },
 		);
@@ -227,7 +314,7 @@ const inWork = path.startsWith('/work');
 		top: -4rem;
 		z-index: 30;
 		padding: 0.5rem 0.9rem;
-		background: var(--accent);
+		background: var(--paint);
 		color: var(--bg);
 		text-decoration: none;
 	}
@@ -283,15 +370,127 @@ const inWork = path.startsWith('/work');
 		   for the other, and any difference in proportions shows as the name changing size. */
 		letter-spacing: 0.02em;
 		line-height: 0.9;
-		color: var(--accent);
+		color: var(--paint);
 		text-decoration: none;
+		transition: color 0.3s ease;
 	}
 	/* Stays pink on hover; an underline marks it instead, echoing the home page. */
 	.wordmark:hover {
-		color: var(--accent);
+		color: var(--paint);
 		text-decoration: underline;
 		text-decoration-thickness: 2px;
 		text-underline-offset: 0.3em;
+	}
+
+	/* After the links; the name takes up the room on the left. */
+	.wordmark {
+		margin-right: auto;
+	}
+	.paint {
+		--reach: 0.7rem; /* from the middle of the flower to the middle of each petal */
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: 2.75rem;
+	}
+	@media (min-width: 37.5rem) {
+		.paint {
+			order: 1;
+			margin-left: calc(clamp(1rem, 2.6vw, 1.5rem) - 1rem);
+		}
+	}
+	.paint button {
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+	}
+	.paint-toggle {
+		width: 1.5rem;
+		height: 1.5rem;
+	}
+	/*
+	 * The colour in use, and the flower's middle once it opens, over the petals. The home
+	 * page's red recording dot turns into it on the way here.
+	 */
+	.paint-dot {
+		view-transition-name: paint-dot;
+		position: relative;
+		z-index: 2;
+		width: 0.75rem;
+		height: 0.75rem;
+		border-radius: 50%;
+		background: var(--paint);
+		outline: 2px solid var(--bg);
+		pointer-events: none;
+		transition:
+			scale 0.3s cubic-bezier(0.3, 1.3, 0.5, 1),
+			background-color 0.3s ease;
+	}
+	.paint-toggle:hover .paint-dot {
+		scale: 1.15;
+	}
+	/*
+	 * The petals wait out of sight under the dot. Opened, they slide out from under it
+	 * together, growing as they come; closed, they draw back in under it.
+	 */
+	.paint-choices {
+		position: absolute;
+		inset: 0;
+		visibility: hidden;
+		transition: visibility 0s 0.24s;
+		pointer-events: none;
+	}
+	.paint-choices button {
+		position: absolute;
+		z-index: 1;
+		left: 50%;
+		top: 50%;
+		width: 1.25rem;
+		height: 1.25rem;
+		translate: -50% -50%;
+		transition: translate 0.22s cubic-bezier(0.5, 0, 0.75, 0);
+		pointer-events: auto;
+	}
+	.paint-choices span {
+		width: 0.65rem;
+		height: 1.05rem;
+		border-radius: 50%;
+		background: var(--dot);
+		rotate: var(--turn);
+		scale: 0.4;
+		transition: scale 0.22s cubic-bezier(0.5, 0, 0.75, 0);
+	}
+	.paint[data-open] .paint-dot {
+		scale: 0.75;
+	}
+	.paint[data-open] .paint-choices {
+		visibility: visible;
+		transition: none;
+	}
+	.paint[data-open] .paint-choices button {
+		translate: calc(-50% + var(--dx) * var(--reach)) calc(-50% + var(--dy) * var(--reach));
+		transition: translate 0.34s cubic-bezier(0.25, 1.2, 0.5, 1);
+	}
+	.paint[data-open] .paint-choices span {
+		scale: 1;
+		transition: scale 0.34s cubic-bezier(0.25, 1.2, 0.5, 1);
+	}
+	.paint[data-open] .paint-choices button:hover span {
+		scale: 1.2;
+		transition-duration: 0.2s;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.paint-dot,
+		.paint-choices,
+		.paint-choices button,
+		.paint-choices span,
+		.paint[data-open] .paint-choices button,
+		.paint[data-open] .paint-choices span {
+			transition: none;
+		}
 	}
 
 	.directory {
@@ -323,7 +522,13 @@ const inWork = path.startsWith('/work');
 	.directory :is(a, button):hover,
 	.directory a[aria-current='page'],
 	:global(body:has(#contact:popover-open)) .directory button {
-		color: var(--accent);
+		color: var(--paint);
+	}
+
+	/* White paint is the colour of the other links too, so the page you are on is underlined as well. */
+	:global(:root[data-paint='white']) .directory a[aria-current='page'] {
+		text-decoration: underline 1px;
+		text-underline-offset: 0.25em;
 	}
 
 	.arrow {
@@ -537,7 +742,7 @@ const inWork = path.startsWith('/work');
 				color: var(--strong);
 			}
 			to {
-				color: var(--accent);
+				color: var(--paint);
 			}
 		}
 	}

@@ -11,8 +11,14 @@ import '@fontsource/vt323/latin-400.css';
 		<video autoplay muted loop playsinline poster={poster.src} aria-hidden="true" tabindex="-1">
 			<source src="/video/home.mp4" type="video/mp4" />
 		</video>
+		<!-- A second copy of the film, over the first only while the end dissolves into the start. -->
+		<video class="twin" muted playsinline preload="auto" aria-hidden="true" tabindex="-1">
+			<source src="/video/home.mp4" type="video/mp4" />
+		</video>
 		<!-- Worn-tape tracking lines, drawn by src/scripts/tracking.ts. -->
 		<canvas data-tracking aria-hidden="true"></canvas>
+		<!-- The film darkens towards its top and bottom edges, where the words sit. -->
+		<div class="shade" aria-hidden="true"></div>
 
 		<!-- Camcorder-style readout; the counter follows the video's real playback time. -->
 		<div class="osd">
@@ -22,7 +28,12 @@ import '@fontsource/vt323/latin-400.css';
 				<span data-state>play</span>
 				<span class="play-arrow" aria-hidden="true"></span>
 			</button>
-			<span class="counter" data-counter aria-hidden="true">0:00:00</span>
+			<!-- Recording, as a camcorder shows it. The red dot becomes the paint colour picker in the
+			     bar on the other pages. -->
+			<span class="tape" aria-hidden="true">
+				<span class="rec"><span class="rec-dot"></span>rec</span>
+				<span class="counter" data-counter>0:00:00</span>
+			</span>
 		</div>
 
 		<h1>
@@ -62,7 +73,7 @@ import '@fontsource/vt323/latin-400.css';
 	import '../scripts/tracking';
 
 	document.addEventListener('astro:page-load', () => {
-		const video = document.querySelector<HTMLVideoElement>('.hero video');
+		const video = document.querySelector<HTMLVideoElement>('.hero video:not(.twin)');
 		const counter = document.querySelector<HTMLElement>('[data-counter]');
 		if (!video || !counter) return;
 
@@ -82,11 +93,106 @@ import '@fontsource/vt323/latin-400.css';
 		// Some phones refuse to start films by themselves, to save power.
 		if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) play();
 
+		/*
+		 * The loop, without a jump back to the start. A second before the end, the copy (already
+		 * waiting on that frame) takes over on top, showing the same picture, so the swap cannot
+		 * be seen. Underneath, the film goes back to the start, and the copy fades away over it,
+		 * the end dissolving into the beginning. The copy covers the moment the film seeks.
+		 */
+		const twin = document.querySelector<HTMLVideoElement>('.hero video.twin');
+		if (twin) {
+			const FADE = 1; // seconds
+			let fading = false;
+			let fade: Animation | null = null;
+			let ready = false;
+			const ends = () => video.duration - FADE;
+			// Wait on the frame where the dissolve starts.
+			const cue = () => {
+				if (!Number.isFinite(video.duration) || video.duration < FADE * 3) return;
+				video.loop = false;
+				twin.currentTime = ends();
+				twin.addEventListener('seeked', () => (ready = true), { once: true });
+			};
+			if (twin.readyState >= 1 && video.readyState >= 1) cue();
+			else Promise.all([video, twin].map((v) => (v.readyState >= 1 ? 0 : new Promise((r) => v.addEventListener('loadedmetadata', r, { once: true }))))).then(cue);
+
+			const dissolve = () => {
+				fading = true;
+				ready = false;
+				twin.play().catch(() => {});
+				// Once the copy is showing a frame of its own, it covers the film; the film starts over.
+				const over = () => {
+					video.currentTime = 0;
+					// Slow at both ends, so neither picture appears or vanishes all at once; run by the
+					// compositor, so it costs nothing per frame.
+					fade = twin.animate({ opacity: [1, 0] }, { duration: (FADE - 0.1) * 1000, easing: 'ease-in-out', fill: 'forwards' });
+					if (video.paused) fade.pause();
+					fade.finished.then(() => {
+						fading = false;
+						twin.pause();
+						fade?.cancel();
+						fade = null;
+						cue();
+					}, () => {});
+				};
+				if ('requestVideoFrameCallback' in twin) twin.requestVideoFrameCallback(over);
+				else twin.addEventListener('playing', over, { once: true });
+			};
+			const watch = () => {
+				if (!twin.isConnected) return;
+				if (ready && !fading && !video.paused && video.currentTime >= ends()) dissolve();
+				requestAnimationFrame(watch);
+			};
+			requestAnimationFrame(watch);
+			// The copy stops and starts with the film.
+			video.addEventListener('pause', () => {
+				if (!fading) return;
+				twin.pause();
+				fade?.pause();
+			});
+			video.addEventListener('play', () => {
+				if (!fading) return;
+				twin.play().catch(() => {});
+				fade?.play();
+			});
+			// If the dissolve could not start in time, the film still loops by itself.
+			video.addEventListener('ended', () => {
+				video.currentTime = 0;
+				video.play().catch(() => {});
+			});
+		}
+
+		/*
+		 * The counter is the recording's running time, not the film's: it keeps counting through
+		 * every loop, and stops while the film is paused. Timed by the clock, not the film, so it
+		 * neither drifts nor jumps when the film starts over.
+		 */
 		const pad = (n: number) => String(n).padStart(2, '0');
-		video.addEventListener('timeupdate', () => {
-			const t = Math.floor(video.currentTime);
+		let banked = 0; // ms counted before the latest start
+		let since = 0; // when it last started, or 0 while stopped
+		let tick = 0;
+		const elapsed = () => banked + (since ? performance.now() - since : 0);
+		const show = () => {
+			const t = Math.floor(elapsed() / 1000);
 			counter.textContent = `${Math.floor(t / 3600)}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}`;
+		};
+		// Each time it turns over to the next second, exactly.
+		const next = () => {
+			show();
+			clearTimeout(tick);
+			if (since && counter.isConnected) tick = window.setTimeout(next, 1000 - (elapsed() % 1000) + 5);
+		};
+		video.addEventListener('play', () => {
+			if (!since) since = performance.now();
+			next();
 		});
+		video.addEventListener('pause', () => {
+			if (since) banked += performance.now() - since;
+			since = 0;
+			next();
+		});
+		if (!video.paused) since = performance.now();
+		next();
 	});
 </script>
 
@@ -104,6 +210,11 @@ import '@fontsource/vt323/latin-400.css';
 		padding: 4.5rem var(--gutter) clamp(2rem, 7vh, 4.5rem);
 	}
 
+	video.twin {
+		opacity: 0;
+		pointer-events: none;
+		will-change: opacity;
+	}
 	video {
 		position: absolute;
 		inset: 0;
@@ -121,12 +232,19 @@ import '@fontsource/vt323/latin-400.css';
 		pointer-events: none;
 	}
 
-	/* Darkened corners, like an old lens. */
-	.hero::before {
-		content: '';
+	/*
+	 * Over the film, under the words: darkened corners, like an old lens, and the picture dimming
+	 * towards the top and bottom edges, as a film's does under its titles. Parts of the footage
+	 * are nearly white, and this keeps the lettering over them at a contrast of 3 to 1 or better
+	 * without a patch behind each word.
+	 */
+	.shade {
 		position: absolute;
 		inset: 0;
-		background: radial-gradient(ellipse at center, transparent 50%, rgb(0 0 0 / 0.6) 100%);
+		background:
+			linear-gradient(to bottom, rgb(0 0 0 / 0.55), transparent 22%),
+			linear-gradient(to top, rgb(0 0 0 / 0.8), rgb(0 0 0 / 0.66) 40%, transparent 78%),
+			radial-gradient(ellipse at center, transparent 50%, rgb(0 0 0 / 0.6) 100%);
 		pointer-events: none;
 	}
 
@@ -163,28 +281,6 @@ import '@fontsource/vt323/latin-400.css';
 		animation-play-state: paused;
 	}
 
-	/*
-	 * Soft shade behind the words only, because parts of the footage are nearly white.
-	 * It keeps the lettering at a contrast of 3 to 1 or better and leaves the rest alone.
-	 */
-	h1::before,
-	.directory::before,
-	.play::before,
-	.counter::before {
-		content: '';
-		position: absolute;
-		z-index: -1;
-		inset: -1.5rem;
-		background: rgb(0 0 0 / 0.55);
-		filter: blur(1.1rem);
-		pointer-events: none;
-	}
-	/* Pink is darker than white lettering, so it needs more. */
-	h1::before {
-		inset: -2rem;
-		background: rgb(0 0 0 / 0.68);
-	}
-
 	.osd {
 		/* Fades out first when leaving, so the name does not cross it on its way to the corner. */
 		view-transition-name: hero-osd;
@@ -204,8 +300,39 @@ import '@fontsource/vt323/latin-400.css';
 		font-variant-numeric: tabular-nums;
 	}
 	.play,
-	.counter {
+	.counter,
+	.rec {
 		position: relative;
+	}
+	.tape {
+		display: flex;
+		align-items: center;
+		gap: 1.25rem;
+	}
+	.rec {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	/* The size of the picker's dot, so on its way there it only moves and changes colour. */
+	.rec-dot {
+		view-transition-name: paint-dot;
+		width: 0.875rem;
+		height: 0.875rem;
+		border-radius: 50%;
+		background: #ff3b30;
+		animation: rec-blink 1.6s steps(1) infinite;
+	}
+	/* Still while the tape is stopped, and while it is on its way to the bar. */
+	.hero[data-paused] .rec-dot,
+	:global(html[data-astro-transition]) .rec-dot,
+	:global(html.hero-shift) .rec-dot {
+		animation: none;
+	}
+	@keyframes rec-blink {
+		50% {
+			opacity: 0;
+		}
 	}
 	.play {
 		display: inline-flex;
@@ -242,7 +369,7 @@ import '@fontsource/vt323/latin-400.css';
 		justify-self: start;
 		display: grid;
 		gap: 0.15em;
-		color: var(--blossom);
+		color: var(--paint);
 		text-shadow: 0 0 12px rgb(0 0 0 / 0.55);
 	}
 	/* Sized to the name, so the underline is exactly as wide as the lettering. */
@@ -254,7 +381,7 @@ import '@fontsource/vt323/latin-400.css';
 	.rule {
 		view-transition-name: nav-rule;
 		height: clamp(3px, 0.45vw, 6px);
-		background: var(--blossom);
+		background: var(--paint);
 		box-shadow: 0 0 12px rgb(0 0 0 / 0.55);
 		margin-bottom: 0.35em;
 	}
@@ -307,7 +434,7 @@ import '@fontsource/vt323/latin-400.css';
 	}
 	.directory :is(a, button):is(:hover, :focus-visible),
 	:global(body:has(#contact:popover-open)) .directory button {
-		color: var(--blossom);
+		color: var(--paint);
 	}
 
 	@media (min-width: 48rem) {

@@ -253,7 +253,13 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 				(line) => !line.closest('dialog'),
 			);
 
-		const roll = async (from: HTMLElement, to: HTMLElement) => {
+		/**
+		 * `by` is set when scrolling turns the section (1 down, -1 up): then the change is
+		 * brisker and has a direction, the old text carried on up (or down) and the new
+		 * coming in after it, so it reads as one movement with the scroll.
+		 */
+		const roll = async (from: HTMLElement, to: HTMLElement, by = 0) => {
+			const shift = by * 18;
 			const turn = ++switching;
 			arrived();
 			drift?.cancel();
@@ -266,11 +272,16 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 			}
 			if (!from.hidden) {
 				drift = from.animate(
-					{ opacity: [1, 0], filter: ['blur(0)', 'blur(6px)'] },
-					{ duration: 180, easing: 'ease-in', fill: 'forwards' },
+					{
+						opacity: [1, 0],
+						filter: ['blur(0)', 'blur(6px)'],
+						translate: [from.style.translate || '0 0', `0 ${-shift}px`],
+					},
+					{ duration: by ? 120 : 180, easing: 'ease-in', fill: 'forwards' },
 				);
 				await drift.finished.catch(() => {});
 				drift.cancel();
+				from.style.translate = '';
 				// Another tab was chosen meanwhile; that switch takes over.
 				if (turn !== switching) return;
 			}
@@ -280,10 +291,15 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 			// The last lines start together, so a long list is never slow to finish.
 			surfacing = lines(to).map((line, i) =>
 				line.animate(
-					{ opacity: [0, 0.6, 1], filter: ['blur(10px)', 'blur(3px)', 'blur(0)'], offset: [0, 0.45, 1] },
 					{
-						duration: 650,
-						delay: Math.min(i, 9) * 45,
+						opacity: [0, 0.6, 1],
+						filter: ['blur(10px)', 'blur(3px)', 'blur(0)'],
+						translate: [`0 ${shift}px`, `0 ${shift * 0.2}px`, '0 0'],
+						offset: [0, 0.45, 1],
+					},
+					{
+						duration: by ? 420 : 650,
+						delay: Math.min(i, by ? 6 : 9) * (by ? 25 : 45),
 						easing: 'cubic-bezier(0.2, 0.6, 0.3, 1)',
 						fill: 'backwards',
 					},
@@ -291,12 +307,12 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 			);
 		};
 
-		const open = (chosen: HTMLButtonElement) => {
+		const open = (chosen: HTMLButtonElement, by = 0) => {
 			const before = tabs.find((tab) => tab.ariaSelected === 'true') ?? chosen;
 			if (before === chosen) return;
 			travel(before, chosen);
 			tabs.filter((tab) => tab !== before && tab !== chosen).forEach((tab) => (panelOf(tab).hidden = true));
-			roll(panelOf(before), panelOf(chosen));
+			roll(panelOf(before), panelOf(chosen), by);
 			tabs.forEach((tab) => {
 				const on = tab === chosen;
 				tab.setAttribute('aria-selected', String(on));
@@ -348,6 +364,88 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 				next.focus();
 			}, { signal });
 		});
+
+		/*
+		 * Scrolling moves through the sections too. Once the page can scroll no further (at
+		 * once, when it all fits), a little more turns to the next section, or back to the one
+		 * before. While pushing, the text leans the way it is being pushed, so the scroll is
+		 * felt before the section turns. Keeping on scrolling keeps turning, a section at a time.
+		 */
+		const PUSH = 36; // pixels of scrolling past the edge that turn the section
+		const PACE = 280; // the least time between two turns, so one flick cannot skip them all
+		const page = document.scrollingElement!;
+		const text = document.querySelector<HTMLElement>('[data-about]')!;
+		const atEdge = (down: boolean) =>
+			down ? page.scrollTop + page.clientHeight >= page.scrollHeight - 2 : page.scrollTop <= 0;
+		const turn = (by: number) => {
+			const next = tabs[tabs.findIndex((tab) => tab.ariaSelected === 'true') + by];
+			if (!next) return false;
+			setListed(false);
+			open(next, by);
+			// Where the page scrolls, the new section is read from its top.
+			const header = document.querySelector('header')?.offsetHeight ?? 0;
+			const to = Math.max(0, text.getBoundingClientRect().top + page.scrollTop - header - 16);
+			if (page.scrollTop > to) page.scrollTo({ top: to, behavior: calm.matches ? 'auto' : 'smooth' });
+			return true;
+		};
+		const ignored = (target: EventTarget | null) => (target as Element | null)?.closest?.('dialog, [popover], .tab-row[data-open]');
+		let pushed = 0;
+		let restUntil = 0;
+		let settle = 0;
+		const current = () => panelOf(tabs.find((tab) => tab.ariaSelected === 'true')!);
+		/** Leans the text with the push, and lets it ease back once the scrolling stops. */
+		const lean = (amount: number) => {
+			if (calm.matches) return;
+			const panel = current();
+			panel.style.transition = 'none';
+			panel.style.translate = `0 ${-Math.sign(amount) * Math.min(Math.abs(amount) * 0.3, 10)}px`;
+			clearTimeout(settle);
+			settle = window.setTimeout(() => {
+				panel.style.transition = 'translate 0.3s cubic-bezier(0.2, 0.7, 0.3, 1)';
+				panel.style.translate = '';
+			}, 140);
+		};
+		addEventListener(
+			'wheel',
+			(event) => {
+				if (event.ctrlKey || ignored(event.target) || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+				const now = performance.now();
+				if (now < restUntil) return;
+				const down = event.deltaY > 0;
+				if (!atEdge(down)) return void (pushed = 0);
+				const by = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1);
+				pushed = Math.sign(pushed) === Math.sign(by) ? pushed + by : by;
+				if (Math.abs(pushed) < PUSH) return lean(pushed);
+				pushed = 0;
+				clearTimeout(settle);
+				if (turn(down ? 1 : -1)) restUntil = now + PACE;
+				else lean(by); // the first or last section: it gives a little and settles back
+			},
+			{ passive: true, signal },
+		);
+		// On touch screens, a swipe past the end (or the start) does the same.
+		let swipe: { y: number; edgeDown: boolean; edgeUp: boolean } | undefined;
+		addEventListener(
+			'touchstart',
+			(event) => {
+				swipe =
+					event.touches.length === 1 && !ignored(event.target)
+						? { y: event.touches[0].clientY, edgeDown: atEdge(true), edgeUp: atEdge(false) }
+						: undefined;
+			},
+			{ passive: true, signal },
+		);
+		addEventListener(
+			'touchend',
+			(event) => {
+				if (!swipe) return;
+				const moved = swipe.y - event.changedTouches[0].clientY;
+				const down = moved > 0;
+				if (Math.abs(moved) >= PUSH && (down ? swipe.edgeDown : swipe.edgeUp) && atEdge(down)) turn(down ? 1 : -1);
+				swipe = undefined;
+			},
+			{ passive: true, signal },
+		);
 
 		/*
 		 * Rolling credits. The screen is an ordinary scrolling box that moves by itself, so
@@ -452,13 +550,13 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 		cursor: pointer;
 	}
 	.tab-row .picker {
-		color: var(--accent);
+		color: var(--paint);
 	}
 	/*
 	 * The letters are cut out of a white strip with a pool of pink in it, which the script
 	 * moves along the row when another name is chosen. --ripple is how far the wavy edges
 	 * reach, nothing at rest, and --flow runs the waves up one side and down the other.
-	 * The two wave pictures cannot read --accent, so their pink is written out: #f483e0.
+	 * The two wave pictures cannot read --paint, so each colour's pair is written out below.
 	 */
 	@property --ripple {
 		syntax: '<length>';
@@ -481,18 +579,39 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 		initial-value: 0%;
 	}
 	.tabs button {
+		--wave-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23f483e0' d='M0 0H50C110 17 110 33 50 50S-10 83 50 100H0Z'/%3E%3C/svg%3E");
+		--wave-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23f483e0' d='M100 0H50C110 17 110 33 50 50S-10 83 50 100H100Z'/%3E%3C/svg%3E");
+	}
+	:global(:root[data-paint='lilac']) .tabs button {
+		--wave-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23cbbaf7' d='M0 0H50C110 17 110 33 50 50S-10 83 50 100H0Z'/%3E%3C/svg%3E");
+		--wave-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23cbbaf7' d='M100 0H50C110 17 110 33 50 50S-10 83 50 100H100Z'/%3E%3C/svg%3E");
+	}
+	:global(:root[data-paint='mist']) .tabs button {
+		--wave-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23a6d8ea' d='M0 0H50C110 17 110 33 50 50S-10 83 50 100H0Z'/%3E%3C/svg%3E");
+		--wave-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23a6d8ea' d='M100 0H50C110 17 110 33 50 50S-10 83 50 100H100Z'/%3E%3C/svg%3E");
+	}
+	:global(:root[data-paint='white']) .tabs button {
+		--wave-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23ffffff' d='M0 0H50C110 17 110 33 50 50S-10 83 50 100H0Z'/%3E%3C/svg%3E");
+		--wave-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23ffffff' d='M100 0H50C110 17 110 33 50 50S-10 83 50 100H100Z'/%3E%3C/svg%3E");
+	}
+	/* White paint is the colour of the other names too, so the chosen one is underlined as well. */
+	:global(:root[data-paint='white']) .tabs button[aria-selected='true'] {
+		text-decoration: underline var(--paint) 1px;
+		text-underline-offset: 0.25em;
+	}
+	.tabs button {
 		/* A little room at the sides, so no letter's edge is cut off. */
 		padding-inline: 0.1em;
 		margin-inline: -0.1em;
 		background:
-			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23f483e0' d='M0 0H50C110 17 110 33 50 50S-10 83 50 100H0Z'/%3E%3C/svg%3E")
+			var(--wave-left)
 				calc(var(--pink-to) - 1px) var(--flow) / var(--ripple) 0.9em repeat-y,
-			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23f483e0' d='M100 0H50C110 17 110 33 50 50S-10 83 50 100H100Z'/%3E%3C/svg%3E")
+			var(--wave-right)
 				calc(var(--pink-from) - var(--ripple) + 1px) calc(-1 * var(--flow)) / var(--ripple) 0.9em repeat-y,
 			linear-gradient(
 				to right,
 				transparent var(--pink-from),
-				var(--accent) var(--pink-from) var(--pink-to),
+				var(--paint) var(--pink-from) var(--pink-to),
 				transparent var(--pink-to)
 			),
 			var(--strong);
@@ -505,7 +624,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 	}
 	/* Not pink on hover: the colour only arrives when the name is chosen. */
 	.tabs button:hover:not([aria-selected='true']) {
-		text-decoration: underline var(--accent) 1px;
+		text-decoration: underline var(--paint) 1px;
 		text-underline-offset: 0.25em;
 	}
 	.picker {
@@ -525,7 +644,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 	}
 	/* Her name in pink wherever the bio mentions her. */
 	.bio .name {
-		color: var(--accent);
+		color: var(--paint);
 	}
 
 	section + section {
@@ -533,7 +652,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 	}
 	h2 {
 		font-size: 1.375rem;
-		color: var(--accent);
+		color: var(--paint);
 		margin-bottom: 0.4rem;
 	}
 	ul {
@@ -548,10 +667,10 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 		padding: 0.35rem 0;
 	}
 	.year {
-		color: var(--lilac);
+		color: var(--years);
 	}
 	.place {
-		color: var(--mist);
+		color: var(--places);
 	}
 	.year {
 		font-variant-numeric: tabular-nums;
@@ -572,7 +691,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 		background: none;
 		font: inherit;
 		font-size: 0.9375rem;
-		color: var(--accent);
+		color: var(--paint);
 		cursor: pointer;
 	}
 	/* The site's play triangle: this one starts the credits. */
@@ -626,7 +745,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 		cursor: pointer;
 	}
 	.credits-close:hover {
-		color: var(--accent);
+		color: var(--paint);
 	}
 	.screen {
 		height: 100%;
@@ -664,7 +783,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 		font-size: 1.625rem;
 		line-height: 1.1;
 		letter-spacing: 0.04em;
-		color: var(--blossom);
+		color: var(--paint);
 	}
 	.roll li {
 		display: block;
@@ -673,7 +792,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 	}
 	/* Her own name among the artists she showed with. */
 	.roll .self {
-		color: var(--accent);
+		color: var(--paint);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.credits[open] {

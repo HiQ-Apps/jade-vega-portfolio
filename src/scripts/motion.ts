@@ -43,6 +43,42 @@ document.addEventListener('astro:before-swap', () => {
 	ctx = undefined;
 });
 
+/*
+ * The first frames of a page change are slow ones: the browser paints the new page's
+ * picture, then its pictures as they come in. Every part of the change waits at its
+ * start until frames are quick again, so nothing lurches forward on a slow one, and
+ * then all set off together.
+ */
+const HOLD = { least: 4, most: 14, calm: 3 }; // frames
+const changing = () =>
+	document.getAnimations().filter((a) => ((a.effect as KeyframeEffect | null)?.pseudoElement ?? '').startsWith('::view-transition'));
+document.addEventListener('astro:before-swap', (event) => {
+	event.viewTransition.ready
+		.then(() => {
+			// Anything added while waiting (other scripts add their own parts) waits at its start too.
+			const stop = () =>
+				changing().forEach((a) => {
+					if (a.playState !== 'running') return;
+					a.pause();
+					a.currentTime = 0;
+				});
+			stop();
+			// Quick is near the screen's own pace, whatever its refresh rate.
+			let [frames, quick, last, pace] = [0, 0, performance.now(), Infinity];
+			const wait = (now: number) => {
+				stop();
+				const gap = now - last;
+				last = now;
+				if (frames) pace = Math.min(pace, gap);
+				quick = frames && gap < pace * 1.5 ? quick + 1 : 0;
+				if (++frames < HOLD.most && (frames < HOLD.least || quick < HOLD.calm)) return void requestAnimationFrame(wait);
+				changing().forEach((a) => a.playState === 'paused' && a.play());
+			};
+			requestAnimationFrame(wait);
+		})
+		.catch(() => {});
+});
+
 // Home hero <-> inner pages: mark the navigation so global.css can time the move
 // of the name and directory between the hero and the top bar.
 const isHome = (url: URL) => url.pathname.replace(/\/$/, '') === '';
@@ -156,71 +192,22 @@ const endPageShift = () =>
 	document.documentElement.classList.remove('page-shift', 'page-arrived', 'to-about', 'to-work');
 
 /** The parts that move, by the names global.css gives them. In order of leaving. */
-/**
- * For the dark moment between the two pages: a few small pastel stars and specks, scattered
- * over the empty screen, that blink awake and drift off again before the new page lands.
- * Styled in global.css; they sit under everything that slides.
- */
-const STAR_COLOURS = ['var(--accent)', 'var(--lilac)', 'var(--mist)', '#fff'];
-function scatterStars() {
-	const sky = document.createElement('div');
-	sky.className = 'dream';
-	sky.setAttribute('aria-hidden', 'true');
-	const count = innerWidth < 600 ? 10 : 16;
-	for (let i = 0; i < count; i++) {
-		const star = document.createElement('i');
-		const speck = Math.random() < 0.45;
-		const size = speck ? 3 + Math.random() * 2 : 11 + Math.random() * 11;
-		if (speck) star.className = 'speck';
-		star.style.cssText = `left:${4 + Math.random() * 92}%;top:${12 + Math.random() * 80}%;width:${size}px;height:${size}px;color:${
-			STAR_COLOURS[i % STAR_COLOURS.length]
-		}`;
-		sky.append(star);
-	}
-	document.body.append(sky);
-	return sky;
-}
-/**
- * Each one opens, turns a little as it rises, and closes, in about a quarter of a second. They
- * keep to the dark: none opens before `first`, when the old page has gone, and the last has
- * closed by `until`, when the new one starts to arrive.
- */
-function twinkle(sky: HTMLElement, first: number, until: number) {
-	return [...sky.children].map((star) => {
-		const turn = (Math.random() - 0.5) * 50;
-		const duration = 230 + Math.random() * 70;
-		return star.animate(
-			[
-				{ opacity: 0, scale: 0.2, translate: '0 6px', rotate: `${-turn}deg` },
-				{ opacity: 1, scale: 1, translate: '0 0', rotate: '0deg', offset: 0.45 },
-				{ opacity: 0, scale: 0.5, translate: '0 -8px', rotate: `${turn}deg` },
-			],
-			{
-				duration,
-				delay: first + Math.random() * Math.max(0, until - first - duration),
-				easing: 'ease-in-out',
-				fill: 'both',
-			},
-		);
-	});
-}
-
 const PARTS: [string, string][] = [
 	['.reel .strip', 'shift-strip'],
 	['.reel .grid', 'shift-grid'],
-	['.reel .viewer', 'shift-viewer'],
+	['.reel .viewer:not(.viewer-outline)', 'shift-viewer'],
 	['.reel .media', 'shift-media'],
 	['.about .text', 'shift-text'],
 	['.about .tab-row', 'shift-tabs'],
 	['.about .portrait', 'shift-portrait'],
 ];
 type Part = { name: string; box: DOMRect };
-/** Where each part on the page is now, if it is showing. */
-const measure = (): Part[] =>
+/** Where each part on the page is now, if it is showing (not already stepped aside for the contact details). */
+const measure = (shown = false): Part[] =>
 	PARTS.flatMap(([selector, name]) => {
 		const element = document.querySelector<HTMLElement>(selector);
 		const box = element?.getBoundingClientRect();
-		return element && box?.width && element.checkVisibility() ? [{ name, box }] : [];
+		return element && box?.width && element.checkVisibility({ opacityProperty: shown }) ? [{ name, box }] : [];
 	});
 /** How far a part must move to be all the way off the screen, through the edge nearest its middle. */
 const away = ({ box }: Part) => {
@@ -247,16 +234,14 @@ document.addEventListener('astro:before-preparation', (event) => {
 });
 document.addEventListener('astro:before-swap', (event) => {
 	if (!between(event.from, event.to)) return endPageShift();
-	const leaving = measure();
+	const leaving = measure(true);
 	let arriving: Part[] = [];
-	let sky: HTMLElement | undefined;
 	const sliding: Animation[] = [];
 	document.addEventListener(
 		'astro:after-swap',
 		() => {
 			pageShift(event.to, true);
 			arriving = measure();
-			if (!still.matches) sky = scatterStars();
 		},
 		{ once: true },
 	);
@@ -283,9 +268,7 @@ document.addEventListener('astro:before-swap', (event) => {
 					});
 			});
 			play('old(page-content)', { opacity: [1, 0] }, { duration: Math.min(cleared, 250), easing: 'ease-in' });
-			// Stars in the dark: the new page holds back a moment for them, and they are over before it comes.
-			const landing = cleared + (sky ? 320 : 0);
-			if (sky) twinkle(sky, cleared, landing);
+			const landing = cleared;
 
 			// Only then the new page, so nothing passes over anything else. Her portrait does not
 			// slide in: it fades in where it stands. The rest come in the other way round from how
@@ -311,7 +294,6 @@ document.addEventListener('astro:before-swap', (event) => {
 	event.viewTransition.finished.finally(() => {
 		endPageShift();
 		sliding.forEach((animation) => animation.cancel());
-		sky?.remove();
 	});
 });
 

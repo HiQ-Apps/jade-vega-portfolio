@@ -12,6 +12,17 @@
         "4330"
       ],
       "port": 4330
+    },
+    {
+      "name": "jade-vega-build",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "astro",
+        "preview",
+        "--port",
+        "4331"
+      ],
+      "port": 4331
     }
   ]
 }

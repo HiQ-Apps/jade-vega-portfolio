@@ -29,6 +29,11 @@
 	--lilac: #cbbaf7;
 	--mist: #a6d8ea;
 	--accent: var(--blossom);
+	/* The paint's colour: her pink unless the visitor picks the lilac or the blue in the bar. */
+	--paint: var(--blossom);
+	/* The about page's years and places; whichever colour becomes the paint swaps places with the pink. */
+	--years: var(--lilac);
+	--places: var(--mist);
 	--link: #aab6ff;
 	--focus: #dfe866;
 	--placeholder: #171117;
@@ -388,6 +393,37 @@ html.hero-shift.from-inside::view-transition-group(play-arrow) {
 }
 
 /*
+ * The readout's red recording dot and the bar's paint colour picker are one dot. Leaving home
+ * it takes on the paint colour as the footage fades, then rises to its place beside the
+ * links, ahead of them, as the triangle does; coming home it drops back and turns red again
+ * as the footage returns.
+ */
+::view-transition-group(paint-dot) {
+	z-index: 3;
+}
+html.hero-shift::view-transition-old(paint-dot),
+html.hero-shift::view-transition-new(paint-dot) {
+	animation-duration: 0.4s !important;
+	animation-delay: 0s !important;
+	animation-timing-function: ease-in-out !important;
+	animation-fill-mode: both !important;
+}
+html.hero-shift::view-transition-group(paint-dot) {
+	animation-duration: 0.6s;
+	animation-delay: 0.3s;
+	animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+html.hero-shift.from-inside::view-transition-old(paint-dot),
+html.hero-shift.from-inside::view-transition-new(paint-dot) {
+	animation-duration: 0.45s !important;
+	animation-delay: 1.3s !important;
+}
+html.hero-shift.from-inside::view-transition-group(paint-dot) {
+	animation-duration: 0.6s;
+	animation-delay: 0.85s;
+}
+
+/*
  * Work <-> about (motion.ts adds .page-shift and .to-about or .to-work). The pages trade places
  * part by part: each slides off through the screen edge nearest to it, and once they are all
  * gone the next page's parts slide in through theirs. Her portrait fades instead. Here the parts get their names; motion.ts moves them.
@@ -397,7 +433,7 @@ html.hero-shift.from-inside::view-transition-group(play-arrow) {
 	html.page-shift .reel .media {
 		view-transition-name: shift-media;
 	}
-	html.page-shift .reel .viewer {
+	html.page-shift .reel .viewer:not(.viewer-outline) {
 		view-transition-name: shift-viewer;
 	}
 	html.page-shift .reel .grid {
@@ -429,32 +465,6 @@ html.hero-shift.from-inside::view-transition-group(play-arrow) {
 	}
 	html.page-shift:not(.menu-shut)::view-transition-new(site-header) {
 		animation: none;
-	}
-	/*
-	 * The stars in the dark between the two pages (motion.ts). They have a layer of their own
-	 * so they can be seen moving, under the bar and under everything that slides in.
-	 */
-	.dream {
-		position: fixed;
-		inset: 0;
-		z-index: 5;
-		pointer-events: none;
-		view-transition-name: dream;
-	}
-	.dream i {
-		position: absolute;
-		opacity: 0;
-		background: currentColor;
-		/* A four-pointed star. */
-		clip-path: polygon(50% 0, 59% 41%, 100% 50%, 59% 59%, 50% 100%, 41% 59%, 0 50%, 41% 41%);
-	}
-	.dream .speck {
-		border-radius: 50%;
-		clip-path: none;
-	}
-	::view-transition-new(dream) {
-		animation: none;
-		mix-blend-mode: normal;
 	}
 	html.page-shift::view-transition-group(*.shift),
 	html.page-shift::view-transition-group(page-content) {
@@ -692,4 +702,16 @@ html:has(body.has-header) {
 	from {
 		opacity: 0;
 	}
+}
+
+:root[data-paint='lilac'] {
+	--paint: var(--lilac);
+	--years: var(--blossom);
+}
+:root[data-paint='mist'] {
+	--paint: var(--mist);
+	--places: var(--blossom);
+}
+:root[data-paint='white'] {
+	--paint: #fff;
 }
