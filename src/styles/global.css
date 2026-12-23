@@ -147,7 +147,7 @@ html {
 }
 
 /*
- * Home hero <-> inner pages. The name, its underline and the directory links
+ * Home hero <-> inner pages. The name and the directory links
  * are the same elements on both sides, so the browser moves and resizes each one
  * between the hero and the top bar: everything rises into the bar, and drops back
  * out of it going home. motion.ts adds .hero-shift for the length of that move.
@@ -172,12 +172,11 @@ html {
 	view-transition-name: page-content;
 }
 
-/* The bar covers the page content, and the name, line and links sit on the bar. */
+/* The bar covers the page content, and the name and links sit on the bar. */
 ::view-transition-group(site-header) {
 	z-index: 1;
 }
 ::view-transition-group(wordmark),
-::view-transition-group(nav-rule),
 ::view-transition-group(nav-work),
 ::view-transition-group(nav-about),
 ::view-transition-group(nav-contact) {
@@ -186,14 +185,6 @@ html {
 
 ::view-transition-group(play-arrow) {
 	z-index: 3;
-}
-
-/* The line is stretched to its moving box; left alone it would keep its own proportions. */
-::view-transition-old(nav-rule),
-::view-transition-new(nav-rule) {
-	width: 100%;
-	height: 100%;
-	object-fit: fill;
 }
 
 /* Every piece shares one easing; the rules below only set when each starts. */
@@ -225,7 +216,6 @@ html.hero-shift::view-transition-new(nav-contact) {
  * 1. the footage fades to black (the role and tape readout go with it, and
  *    the links stay);
  * 2. the name rises to the bar and the links follow;
- *    once they have landed the bar's edge fades in;
  * 3. the page content fades in.
  */
 html.hero-shift::view-transition-group(hero-role),
@@ -247,10 +237,6 @@ html.hero-shift::view-transition-new(nav-contact) {
 }
 html.hero-shift::view-transition-group(wordmark) {
 	animation-delay: 0.35s;
-}
-/* The bar's edge does not travel: it fades in once the links have landed. */
-html.hero-shift::view-transition-new(nav-rule) {
-	animation: calm-in 0.35s 1.3s ease-out both !important;
 }
 /* The name changes to its bar colour late and briefly: by then it is small, so it stays sharp. */
 html.hero-shift::view-transition-old(wordmark),
@@ -319,7 +305,7 @@ html.hero-shift.from-paused::view-transition-new(play-mark) {
 
 /*
  * Returning home is the same three beats backwards:
- * 1. the page content and the bar's edge fade out, leaving black;
+ * 1. the page content fades out, leaving black;
  * 2. the links, then the name, drop to their hero positions (the
  *    name switches to its hero lettering before it grows, so it stays sharp);
  * 3. the footage fades in, then the role.
@@ -332,10 +318,6 @@ html.hero-shift.from-inside::view-transition-old(wordmark),
 html.hero-shift.from-inside::view-transition-new(wordmark) {
 	animation-duration: 0.2s !important;
 	animation-delay: 0.2s !important;
-}
-/* The bar's edge goes with the page content. */
-html.hero-shift.from-inside::view-transition-old(nav-rule) {
-	animation: calm-out 0.25s ease-in both !important;
 }
 html.hero-shift.from-inside::view-transition-group(nav-contact) {
 	animation-delay: 0.45s;
@@ -510,7 +492,6 @@ html.view-shift::view-transition-group(work-media) {
 	z-index: 2;
 }
 html.view-shift::view-transition-group(wordmark),
-html.view-shift::view-transition-group(nav-rule),
 html.view-shift::view-transition-group(nav-work),
 html.view-shift::view-transition-group(nav-about),
 html.view-shift::view-transition-group(nav-contact) {
@@ -674,7 +655,6 @@ html:has(body.has-header) {
 	}
 	html:not(.calm-hero)::view-transition-old(site-header),
 	html:not(.calm-hero)::view-transition-old(wordmark),
-	html:not(.calm-hero)::view-transition-old(nav-rule),
 	html:not(.calm-hero)::view-transition-old(nav-work),
 	html:not(.calm-hero)::view-transition-old(nav-about),
 	html:not(.calm-hero)::view-transition-old(nav-contact) {
@@ -682,7 +662,6 @@ html:has(body.has-header) {
 	}
 	html:not(.calm-hero)::view-transition-new(site-header),
 	html:not(.calm-hero)::view-transition-new(wordmark),
-	html:not(.calm-hero)::view-transition-new(nav-rule),
 	html:not(.calm-hero)::view-transition-new(nav-work),
 	html:not(.calm-hero)::view-transition-new(nav-about),
 	html:not(.calm-hero)::view-transition-new(nav-contact) {
