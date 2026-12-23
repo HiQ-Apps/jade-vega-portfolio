@@ -439,6 +439,52 @@ html.hero-shift.from-inside::view-transition-group(paint-dot) {
 	html.hero-shift.from-inside::view-transition-group(hero-osd) {
 		animation-delay: 1.3s;
 	}
+
+	/* The old page has already faded, from the tap (motion.ts): what travels sets off at once. */
+	html.hero-shift.left-first::view-transition-group(wordmark),
+	html.hero-shift.left-first:not(.from-inside)::view-transition-group(paint-dot) {
+		animation-delay: 0s;
+	}
+	html.hero-shift.left-first:not(.from-inside)::view-transition-old(wordmark),
+	html.hero-shift.left-first:not(.from-inside)::view-transition-new(wordmark) {
+		animation-delay: 0.45s !important;
+	}
+	html.hero-shift.left-first:not(.from-inside)::view-transition-old(site-header),
+	html.hero-shift.left-first:not(.from-inside)::view-transition-new(site-header) {
+		animation-delay: 0.3s !important;
+	}
+	html.hero-shift.left-first:not(.from-inside)::view-transition-group(page-content) {
+		animation-delay: 0.7s;
+	}
+	/* Coming home. */
+	html.hero-shift.left-first.from-inside::view-transition-old(wordmark),
+	html.hero-shift.left-first.from-inside::view-transition-new(wordmark),
+	html.hero-shift.left-first.from-inside::view-transition-old(site-header),
+	html.hero-shift.left-first.from-inside::view-transition-new(site-header) {
+		animation-delay: 0s !important;
+	}
+	html.hero-shift.left-first.from-inside::view-transition-group(paint-dot),
+	html.hero-shift.left-first.from-inside::view-transition-group(play-arrow) {
+		animation-delay: 0.25s;
+	}
+	html.hero-shift.left-first.from-inside::view-transition-old(root),
+	html.hero-shift.left-first.from-inside::view-transition-new(root),
+	html.hero-shift.left-first.from-inside::view-transition-old(nav-work),
+	html.hero-shift.left-first.from-inside::view-transition-new(nav-work),
+	html.hero-shift.left-first.from-inside::view-transition-old(nav-about),
+	html.hero-shift.left-first.from-inside::view-transition-new(nav-about),
+	html.hero-shift.left-first.from-inside::view-transition-old(nav-contact),
+	html.hero-shift.left-first.from-inside::view-transition-new(nav-contact),
+	html.hero-shift.left-first.from-inside::view-transition-old(play-arrow),
+	html.hero-shift.left-first.from-inside::view-transition-new(play-arrow),
+	html.hero-shift.left-first.from-inside::view-transition-old(paint-dot),
+	html.hero-shift.left-first.from-inside::view-transition-new(paint-dot) {
+		animation-delay: 0.7s !important;
+	}
+	html.hero-shift.left-first.from-inside::view-transition-group(hero-role),
+	html.hero-shift.left-first.from-inside::view-transition-group(hero-osd) {
+		animation-delay: 1.05s;
+	}
 }
 
 /*

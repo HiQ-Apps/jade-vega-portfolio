@@ -76,6 +76,7 @@ document.addEventListener('astro:before-swap', (event) => {
 // Home hero <-> inner pages: mark the navigation so global.css can time the move
 // of the name and directory between the hero and the top bar.
 const isHome = (url: URL) => url.pathname.replace(/\/$/, '') === '';
+const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 let shift: { toHome: boolean; paused: boolean; done: Promise<unknown> } | undefined;
 
 // Leaving home: drop the name's glow before the browser takes its picture of the page.
@@ -93,6 +94,46 @@ document.addEventListener('astro:before-swap', (event) => {
 					done: event.viewTransition.finished,
 				}
 			: undefined;
+});
+
+/*
+ * On phones, between home and the other pages, the old page goes by itself: it starts to fade at
+ * the tap, while the next page loads, rather than waiting for the browser's pictures of both. Only
+ * the name and the dot are left for the change to carry, on timings of their own (.left-first in
+ * global.css). Not while the menu or the contact details are open, which have their own way out.
+ */
+const LEAVE = 200; // ms
+const phone = window.matchMedia('(max-width: 37.49rem)');
+let leftFirst = false;
+let goodbye: Animation[] = [];
+const stay = () => {
+	goodbye.forEach((animation) => animation.cancel());
+	goodbye = [];
+};
+document.addEventListener('astro:before-preparation', (event) => {
+	leftFirst =
+		phone.matches &&
+		!still.matches &&
+		isHome(event.from) !== isHome(event.to) &&
+		event.navigationType !== 'traverse' &&
+		!document.querySelector('.site-header[data-open], #contact:popover-open');
+	if (!leftFirst) return stay();
+	// Already out of sight when the change before this one was cut short (cut.ts).
+	const duration = document.documentElement.classList.contains('cut') ? 0 : LEAVE;
+	const fade = (selector: string, to: Keyframe) =>
+		document.querySelectorAll(selector).forEach((element) =>
+			goodbye.push(element.animate(to, { duration, easing: 'ease-out', fill: 'forwards' })),
+		);
+	if (isHome(event.from)) {
+		// Each part that has a picture of its own in the change must itself be faded, not what it sits in.
+		fade('.hero :is(video, .play, .play-arrow, .counter, .role, [data-shift])', { opacity: 0 });
+		// The words alone: the red dot beside them stays, to become the paint dot.
+		fade('.hero .rec', { color: 'transparent', textShadow: 'none' });
+	} else fade('.frame, .bubbles, .lens, .menu-toggle', { opacity: 0 });
+	// By the clock, not the fades' own ends, which wait for a frame and so hold a slow phone up.
+	const gone = new Promise((done) => setTimeout(done, duration));
+	const load = event.loader;
+	event.loader = () => Promise.all([load(), gone]).then(() => {});
 });
 
 /*
@@ -173,7 +214,6 @@ const away = ({ box }: Part) => {
 	const [dx, dy] = edges.reduce((a, b) => (b.gap < a.gap ? b : a)).move;
 	return `${dx}px ${dy}px`;
 };
-const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 document.addEventListener('astro:before-preparation', (event) => {
 	if (between(event.from, event.to)) pageShift(event.to);
@@ -249,7 +289,8 @@ document.addEventListener('astro:before-swap', (event) => {
 
 document.addEventListener('astro:after-swap', () => {
 	const root = document.documentElement;
-	root.classList.remove('hero-shift', 'from-inside', 'flat-name', 'from-paused', 'calm-hero');
+	root.classList.remove('hero-shift', 'from-inside', 'flat-name', 'from-paused', 'calm-hero', 'left-first');
+	stay();
 	if (!shift) return;
 	// With motion turned down, the name and links do not fly between the hero and the bar:
 	// the old page fades out and the new one fades in, like any other change of page.
@@ -262,5 +303,6 @@ document.addEventListener('astro:after-swap', () => {
 	if (shift.toHome) root.classList.add('from-inside', 'flat-name');
 	// from-inside stays until the next navigation so the hero is not hidden again.
 	if (shift.paused) root.classList.add('from-paused');
-	shift.done.finally(() => root.classList.remove('hero-shift', 'flat-name', 'from-paused'));
+	if (leftFirst) root.classList.add('left-first');
+	shift.done.finally(() => root.classList.remove('hero-shift', 'flat-name', 'from-paused', 'left-first'));
 });
