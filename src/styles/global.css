@@ -715,3 +715,60 @@ html:has(body.has-header) {
 :root[data-paint='white'] {
 	--paint: #fff;
 }
+
+/*
+ * The line under the chosen item of a row (see underline.ts), in the paint's colour. It slides
+ * from the old choice to the new one.
+ */
+.site-header .directory ul,
+#media-list,
+#about-tabs {
+	position: relative;
+}
+.chosen-line {
+	position: absolute;
+	top: 0;
+	left: 0;
+	height: 1px;
+	background: var(--paint);
+	pointer-events: none;
+	transition:
+		translate 0.38s cubic-bezier(0.3, 0.7, 0.3, 1),
+		width 0.38s cubic-bezier(0.3, 0.7, 0.3, 1),
+		opacity 0.2s ease;
+}
+/* The work page's outline copy of the viewer has no line of its own. */
+.viewer-outline .chosen-line {
+	display: none;
+}
+/* Between pages the bar is a new one: the page change slides its line across. */
+.site-header .chosen-line {
+	view-transition-name: chosen-line;
+}
+::view-transition-group(chosen-line) {
+	z-index: 4;
+	animation-duration: 0.38s;
+	animation-timing-function: cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+/*
+ * Between home and the other pages the bar itself is on its way in or out: its line waits
+ * until the bar has landed, then fades in under its link, instead of sitting there alone.
+ */
+html.hero-shift .chosen-line {
+	opacity: 0;
+	transition: none;
+}
+/* The same line in both pictures: no cross-fade, it only moves. */
+::view-transition-old(chosen-line) {
+	display: none;
+}
+::view-transition-new(chosen-line) {
+	animation: none;
+	width: 100%;
+	height: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+	.chosen-line {
+		transition: none;
+	}
+}

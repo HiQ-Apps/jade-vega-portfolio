@@ -207,6 +207,7 @@ const inWork = path.startsWith('/work');
 <script>
 	import '../scripts/motion';
 	import '../scripts/magnet';
+	import '../scripts/underline';
 
 	// The hamburger menu on phones and tablets.
 	document.addEventListener('astro:page-load', () => {
@@ -643,11 +644,7 @@ const inWork = path.startsWith('/work');
 		color: var(--paint);
 	}
 
-	/* White paint is the colour of the other links too, so the page you are on is underlined as well. */
-	:global(:root[data-paint='white']) .directory a[aria-current='page'] {
-		text-decoration: underline 1px;
-		text-underline-offset: 0.25em;
-	}
+	/* The page you are on is underlined too, by a line that slides from page to page (see underline.ts and global.css). */
 
 	.arrow {
 		display: none;

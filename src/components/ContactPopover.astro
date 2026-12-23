@@ -358,7 +358,8 @@ const rows = [
 				}
 				// Past home and back, the bounce: a few pixels at most, however far it came, so
 				// parts landing side by side never run into each other.
-				const [fx, fy] = (from === 'none' ? '0px 0px' : from).split(' ').map((v) => parseFloat(v) || 0);
+				// A part moved only sideways reads back as one length ("772px"), with no y.
+				const [fx = 0, fy = 0] = (from === 'none' ? '' : from).split(' ').map((v) => parseFloat(v) || 0);
 				// Parts in a burst sit close together, so their bounce is smaller still.
 				const most = asked(part) !== undefined ? 3 : 6;
 				const past = (v: number) => -Math.sign(v) * Math.min(most, Math.abs(v) * 0.03);

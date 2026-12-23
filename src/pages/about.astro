@@ -595,11 +595,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 		--wave-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23ffffff' d='M0 0H50C110 17 110 33 50 50S-10 83 50 100H0Z'/%3E%3C/svg%3E");
 		--wave-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23ffffff' d='M100 0H50C110 17 110 33 50 50S-10 83 50 100H100Z'/%3E%3C/svg%3E");
 	}
-	/* White paint is the colour of the other names too, so the chosen one is underlined as well. */
-	:global(:root[data-paint='white']) .tabs button[aria-selected='true'] {
-		text-decoration: underline var(--paint) 1px;
-		text-underline-offset: 0.25em;
-	}
+	/* The chosen one is underlined too, by a line that slides to it (see underline.ts and global.css). */
 	.tabs button {
 		/* A little room at the sides, so no letter's edge is cut off. */
 		padding-inline: 0.1em;
@@ -622,11 +618,6 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 	}
 	.tabs button[aria-selected='true'] {
 		--pink-to: 100%;
-	}
-	/* Not pink on hover: the colour only arrives when the name is chosen. */
-	.tabs button:hover:not([aria-selected='true']) {
-		text-decoration: underline var(--paint) 1px;
-		text-underline-offset: 0.25em;
 	}
 	.picker {
 		display: none;

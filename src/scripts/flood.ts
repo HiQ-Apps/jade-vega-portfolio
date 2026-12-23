@@ -1,6 +1,6 @@
 /*
  * Something to find: hold the mouse down and the circle under it swells, slowly and then
- * faster, until it gives way and floods the whole screen pink, its edge a paint splash.
+ * faster, until it gives way and floods the whole screen pink, a smooth circle all the way out.
  * Then it drains back into the pointer like water down a sink: barely moving at first, then
  * rushing in. With the mouse gone off the screen it pours into her name instead.
  *
@@ -9,13 +9,13 @@
  * it for their circle all the time; the work page only while the paint is out, its own
  * circle standing in the rest of the time.
  */
-import { Layer, INSET, nameShape, type Frame, type NameShape, type Wave, type Drop } from './splash';
+import { Layer, nameShape, type Frame, type NameShape } from './splash';
 
 const SWELL = 1400; // ms of holding before the flood
-const SURGE = 460; // ms of the flood's rush out to the edges
+const SURGE = 50; // ms of the snap out to the edges: two or three frames
 const FLOODED = 1500; // ms the screen stays pink
 const DRAIN = 2400;
-const INTO = 2600; // pouring into her name instead
+const INTO = 3600; // pouring into her name instead: long enough for the letters to fill slowly
 const REST = 24; // the circle's own radius
 
 // An easing curve, as CSS's cubic-bezier() has it.
@@ -37,7 +37,6 @@ const between = (a: number, b: number, t: number) => {
 	const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
 	return u * u * (3 - 2 * u);
 };
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const rgb = (hex: string): [number, number, number] => {
 	const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex.trim());
 	return m ? ([1, 2, 3].map((i) => parseInt(m[i], 16) / 255) as [number, number, number]) : [0.957, 0.514, 0.878];
@@ -53,14 +52,9 @@ type Paint = {
 	radius: number;
 	from: number;
 	goal: number;
-	speed: number;
 	since: number;
 	drainAt: number;
-	snap: number;
-	edge: number;
-	edgeFrom: number;
 	gone: boolean;
-	splash: [Wave[], Drop[]] | null;
 };
 /** The page's own paint, while it is out: the contact details take it over if they open on it. */
 let out: { give: () => Paint | null } | null = null;
@@ -117,40 +111,12 @@ export function flood(options: FloodOptions) {
 	let radius = REST * 0.4;
 	let from = 0; // radius the current phase started at
 	let goal = 0;
-	let speed = 0;
 	let since = 0; // when the current phase started
 	let drainAt = 0;
-	let snap = REST;
 	let heldFrom = 0;
 	let swallow = false;
 	let holding = false; // the mouse is still down from the hold that started it
 	let home = REST; // the radius it drains back to
-
-	// The splash's edge: a few slow waves of different sizes, and droplets flung to the rim.
-	const newSplash = () => {
-		const ks = [2, 3, 4, 5, 6, 7, 9];
-		const raw = ks.map(() => 0.3 + Math.random());
-		const total = raw.reduce((a, b) => a + b, 0);
-		const waves: Wave[] = ks.map((k, i) => ({
-			k,
-			phase: Math.random() * Math.PI * 2,
-			amp: raw[i] / total,
-			drift: (Math.random() - 0.5) * 0.0016,
-		}));
-		// Arms spread round the splat, a little off even, some long, some stubby; about half
-		// throw a loose drop past their end.
-		const count = 9 + Math.floor(Math.random() * 4);
-		const turn = Math.random() * Math.PI * 2;
-		const drops: Drop[] = Array.from({ length: count }, (_, i) => ({
-			at: turn + ((i + (Math.random() - 0.5) * 0.6) / count) * Math.PI * 2,
-			width: 0.08 + Math.random() * 0.08,
-			reach: 0.15 + Math.random() ** 1.3 * 0.65,
-			drip: Math.random() < 0.5 ? 0.6 + Math.random() * 0.6 : 0,
-		}));
-		splashed = [waves, drops];
-		ready().forEach((layer) => layer.splash(waves, drops));
-	};
-	let splashed: [Wave[], Drop[]] | null = null;
 
 	// Her name's shape, worked out once each time the paint goes out (it may have moved since).
 	let shape: NameShape | null = null;
@@ -180,16 +146,10 @@ export function flood(options: FloodOptions) {
 	};
 	const hideCanvases = () => canvases.forEach((canvas) => canvas.matches(':popover-open') && canvas.hidePopover());
 
-	// How much of a splash its edge is (0 a circle, 1 the full splat): last frame's, and the
-	// phase's start. Shrinking, it never turns more of a splash than it was, so letting go
-	// mid-swell brings it back in as the circle it still is, not snapping to a splat.
-	let edge = 0;
-	let edgeFrom = 0;
 	const start = (next: typeof phase, now: number) => {
 		phase = next;
 		since = now;
 		from = radius;
-		edgeFrom = edge;
 	};
 	const calm = () => {
 		phase = 'still';
@@ -232,22 +192,16 @@ export function flood(options: FloodOptions) {
 			const t = Math.min(1, (now - since) / SWELL);
 			radius = from + (goal - from) * t ** 3;
 			if (t >= 1) {
-				// Leaving at the speed the swell ends with: three times its average.
-				speed = (3 * (goal - from)) / SWELL;
-				snap = radius;
-				// Just past the farthest corner, and far enough that the splash's dips are too.
+				// Just past the farthest corner.
 				const reach = Math.max(Math.hypot(x, y), Math.hypot(innerWidth - x, y), Math.hypot(x, innerHeight - y), Math.hypot(innerWidth - x, innerHeight - y));
-				goal = (reach + 4) / (1 - INSET);
-				newSplash();
+				goal = reach + 4;
 				start('flooded', now);
 				drainAt = 0;
 			}
 		} else if (phase === 'flooded') {
-			// A curve that leaves at the swell's speed and comes to rest against the edges.
+			// The circle gives way: it snaps out to fill the screen in a couple of frames.
 			const u = Math.min(1, (now - since) / SURGE);
-			const [u2, u3] = [u * u, u * u * u];
-			radius = (2 * u3 - 3 * u2 + 1) * from + (u3 - 2 * u2 + u) * SURGE * speed + (3 * u2 - 2 * u3) * goal;
-			f.splash = clamp01((radius - snap) / (snap * 1.5));
+			radius = from + (goal - from) * (1 - (1 - u) ** 4);
 			if (u >= 1 && !drainAt) drainAt = now + FLOODED;
 			if (drainAt && now >= drainAt) {
 				if (gone) {
@@ -259,22 +213,21 @@ export function flood(options: FloodOptions) {
 			const t = Math.min(1, (now - since) / DRAIN);
 			if (!trail) home = rest();
 			radius = from + (home - from) * sinking(t);
-			f.splash = Math.min(edgeFrom, clamp01((radius - home) / (home * 4)));
 			if (t >= 1) calm();
 		} else if (phase === 'into') {
 			/*
-			 * Into her name: the splash draws in over the word and turns into its shape, a
+			 * Into her name: the circle draws in over the word and turns into its shape, a
 			 * pool around the letters, which stay dark and outlined while pink fills them
 			 * from the bottom up. Then the pool shrinks back into them, until all that is
 			 * left of it is the letters, pink, just as they were.
 			 */
 			const t = Math.min(1, (now - since) / INTO);
 			radius = from * (1 - pouring(t));
-			f.splash = Math.min(edgeFrom, clamp01((radius - REST) / (REST * 4)));
 			f.mix = between(0.2, 0.62, t);
 			f.grow = radius * 0.6 - 1.2 * between(0.86, 1, t);
 			f.wobble = 6 * Math.min(1, radius / 90);
-			f.fill = pouring(between(0.12, 0.9, t));
+			// The letters fill at an even, unhurried pace, not in a rush through the middle.
+			f.fill = between(0.1, 0.88, t);
 			if (t >= 1) {
 				// The page's own letters take over, on the very pixels the paint left.
 				on = false;
@@ -284,7 +237,6 @@ export function flood(options: FloodOptions) {
 				name.animate({ scale: [1, 1.03, 1] }, { duration: 520, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)' });
 			}
 		}
-		edge = f.splash;
 		// Just a circle (resting, or swelling under the hold): the page may keep it in bounds (data-small).
 		const small = phase === 'still' || phase === 'swelling';
 		if (small !== wasSmall) {
@@ -380,7 +332,6 @@ export function flood(options: FloodOptions) {
 		setTimeout(() => (swallow = false), 60);
 		if (phase === 'swelling') {
 			// Let go early: back to its own size.
-			speed = 0;
 			start('draining', performance.now());
 		}
 	};
@@ -403,7 +354,7 @@ export function flood(options: FloodOptions) {
 	if (fine.matches) idle(() => !signal.aborted && ready());
 
 	const snapshot = (): Paint | null =>
-		phase === 'still' ? null : { phase, x, y, tx, ty, radius, from, goal, speed, since, drainAt, snap, edge, edgeFrom, gone, splash: splashed };
+		phase === 'still' ? null : { phase, x, y, tx, ty, radius, from, goal, since, drainAt, gone };
 	const hide = () => {
 		// Paint still out as the contact details close: the page under them carries on with it.
 		const left = trail && !signal.aborted && !parted ? snapshot() : null;
@@ -430,13 +381,9 @@ export function flood(options: FloodOptions) {
 		},
 	};
 	signal.addEventListener('abort', () => out === self && (out = null));
-	// Carrying on with paint handed over: the same splash, at the same size, at the same moment.
+	// Carrying on with paint handed over: the same circle, at the same size, at the same moment.
 	const take = (paint: Paint) => {
-		({ phase, x, y, tx, ty, radius, from, goal, speed, since, drainAt, snap, edge, edgeFrom, gone } = paint);
-		if (paint.splash) {
-			splashed = paint.splash;
-			ready().forEach((layer) => layer.splash(...paint.splash!));
-		}
+		({ phase, x, y, tx, ty, radius, from, goal, since, drainAt, gone } = paint);
 		learnName();
 		on = true;
 		shown = 1;

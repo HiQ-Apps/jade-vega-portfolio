@@ -101,29 +101,37 @@ document.addEventListener('astro:page-load', () => {
 });
 
 /*
- * Leaving the home page: the static (these lines and the film grain) fades out at once, and
- * the page change waits for it, so none of it is caught in the picture of the old page that
- * the transition moves.
+ * Leaving the home page: the static (these lines and the film grain) goes at once, as when a tape
+ * is stopped, so none of it shows while the page changes or is caught in the picture of the old
+ * page that the transition moves. It goes as soon as a link to another page is pressed, a little
+ * before the click, and comes back if the press does not end in a page change.
  */
-const QUIET = 300; // the longest the page change waits for it
+const hero = () => document.querySelector<HTMLElement>('.hero:has([data-tracking])');
+let leaving = false;
+const quiet = (on: boolean) => hero()?.toggleAttribute('data-quiet', on);
+const away = (target: EventTarget | null) => {
+	const link = target instanceof Element ? target.closest<HTMLAnchorElement>('a[href]') : null;
+	return !!link && link.origin === location.origin && link.pathname !== location.pathname && !link.target;
+};
+document.addEventListener('pointerdown', (event) => {
+	// With a modifier key the link opens in another tab, and this page stays as it is.
+	const elsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+	if (!event.isPrimary || event.button !== 0 || elsewhere || !away(event.target)) return;
+	quiet(true);
+	// A press dragged off the link, or held and let go elsewhere, starts no page change.
+	const back = () => setTimeout(() => leaving || quiet(false), 400);
+	document.addEventListener('pointerup', back, { once: true });
+	document.addEventListener('pointercancel', back, { once: true });
+});
 document.addEventListener('astro:before-preparation', (event) => {
-	const hero = document.querySelector<HTMLElement>('.hero');
-	if (!hero?.querySelector('[data-tracking]') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-	hero.setAttribute('data-quiet', '');
-	// Done when the fades are: the canvas's own and the grain's (the hero's ::after).
-	const faded = new Promise<void>((done) =>
-		requestAnimationFrame(() => {
-			const fades = document
-				.getAnimations()
-				.filter((a) => {
-					const target = (a.effect as KeyframeEffect | null)?.target;
-					return target === hero || (target instanceof Element && hero.contains(target));
-				})
-				.filter((a) => (a as CSSTransition).transitionProperty === 'opacity');
-			Promise.all(fades.map((a) => a.finished.catch(() => {}))).then(() => done());
-		}),
-	);
+	if (!hero()) return;
+	leaving = true;
+	quiet(true);
+	// Wait for one frame drawn without it before the old page is pictured.
+	const shown = new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 	const load = event.loader;
-	event.loader = () =>
-		Promise.all([load(), Promise.race([faded, new Promise((done) => setTimeout(done, QUIET))])]).then(() => {});
+	event.loader = () => Promise.all([load(), shown]).then(() => {});
+});
+document.addEventListener('astro:page-load', () => {
+	leaving = false;
 });
