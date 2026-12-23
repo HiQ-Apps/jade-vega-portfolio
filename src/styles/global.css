@@ -485,6 +485,32 @@ html.hero-shift.from-inside::view-transition-group(paint-dot) {
 	html.hero-shift.left-first.from-inside::view-transition-group(hero-osd) {
 		animation-delay: 1.05s;
 	}
+
+	/*
+	 * Coming home, the links do not travel from the closed menu: they stay where they belong
+	 * and fade in once the name has landed.
+	 */
+	html.hero-shift.from-inside::view-transition-group(nav-work),
+	html.hero-shift.from-inside::view-transition-group(nav-about),
+	html.hero-shift.from-inside::view-transition-group(nav-contact) {
+		animation: none;
+	}
+	html.hero-shift.from-inside::view-transition-old(nav-work),
+	html.hero-shift.from-inside::view-transition-old(nav-about),
+	html.hero-shift.from-inside::view-transition-old(nav-contact) {
+		display: none;
+	}
+	html.hero-shift.from-inside::view-transition-new(nav-work),
+	html.hero-shift.from-inside::view-transition-new(nav-about),
+	html.hero-shift.from-inside::view-transition-new(nav-contact) {
+		animation-duration: 0.4s !important;
+		animation-delay: 1s !important;
+	}
+	html.hero-shift.left-first.from-inside::view-transition-new(nav-work),
+	html.hero-shift.left-first.from-inside::view-transition-new(nav-about),
+	html.hero-shift.left-first.from-inside::view-transition-new(nav-contact) {
+		animation-delay: 0.75s !important;
+	}
 }
 
 /*
