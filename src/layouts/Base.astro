@@ -80,6 +80,24 @@ const inWork = path.startsWith('/work');
 				document.addEventListener('astro:after-swap', set);
 			})();
 		</script>
+		{/*
+			Whether the last thing used was a finger or mouse, or the keyboard. The focus outline is
+			for the keyboard: browsers also draw it when a script moves the focus after a tap (a list
+			opening, or closing and handing the focus back), where it is only a stray box (global.css).
+		*/}
+		<script is:inline>
+			(() => {
+				let pointing = false;
+				const set = () => document.documentElement.toggleAttribute('data-pointing', pointing);
+				addEventListener('pointerdown', () => ((pointing = true), set()), true);
+				addEventListener('keydown', (event) => {
+					if (event.metaKey || event.ctrlKey || event.altKey) return;
+					pointing = false;
+					set();
+				}, true);
+				document.addEventListener('astro:after-swap', set);
+			})();
+		</script>
 		<ClientRouter />
 	</head>
 	<body class:list={{ 'has-header': header }}>
@@ -687,6 +705,10 @@ const inWork = path.startsWith('/work');
 			visibility: visible;
 			clip-path: inset(0);
 			transition: clip-path 0.22s ease-out;
+		}
+		/* Smaller than the name above them, as in the bar on wider screens. */
+		.directory :is(a, button) {
+			font-size: 1.375rem;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

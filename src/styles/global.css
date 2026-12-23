@@ -111,6 +111,10 @@ a:hover {
 	outline: 2px solid var(--focus);
 	outline-offset: 4px;
 }
+/* Not after a tap or click (Base.astro): the outline is the keyboard's. */
+html[data-pointing] :focus-visible {
+	outline: none;
+}
 
 ::selection {
 	background: var(--accent);
