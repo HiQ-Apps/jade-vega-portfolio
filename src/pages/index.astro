@@ -41,8 +41,6 @@ import '@fontsource/vt323/latin-400.css';
 			<span class="visually-hidden">Jade Vega, visual artist</span>
 			<span class="title" aria-hidden="true">
 				<span class="name">Jade Vega</span>
-				<!-- This underline becomes the navigation's divider line on the other pages. -->
-				<span class="rule"></span>
 			</span>
 			<span class="role" aria-hidden="true">visual artist</span>
 		</h1>
@@ -60,7 +58,6 @@ import '@fontsource/vt323/latin-400.css';
 		<style is:inline>
 			.hero .osd,
 			.hero .name,
-			.hero .rule,
 			.hero .role,
 			.hero .directory {
 				visibility: visible !important;
@@ -380,23 +377,14 @@ import '@fontsource/vt323/latin-400.css';
 		color: var(--paint);
 		text-shadow: 0 0 12px rgb(0 0 0 / 0.55);
 	}
-	/* Sized to the name, so the underline is exactly as wide as the lettering. */
 	.title {
 		display: inline-grid;
 		justify-self: start;
 		gap: 0.2em;
 	}
-	.rule {
-		view-transition-name: nav-rule;
-		height: clamp(3px, 0.45vw, 6px);
-		background: var(--paint);
-		box-shadow: 0 0 12px rgb(0 0 0 / 0.55);
-		margin-bottom: 0.35em;
-	}
 	.name {
 		view-transition-name: wordmark;
 		font-size: clamp(min(4.75rem, 23.7vw), 14vw, 12.5rem);
-		/* Keeps the tails of the J and g off the underline. */
 		margin-bottom: 0.08em;
 		line-height: 0.9;
 		letter-spacing: 0.02em;
@@ -463,7 +451,6 @@ import '@fontsource/vt323/latin-400.css';
 	@media (prefers-reduced-motion: no-preference) {
 		.osd,
 		.name,
-		.rule,
 		.role,
 		.directory {
 			visibility: hidden;
@@ -471,7 +458,7 @@ import '@fontsource/vt323/latin-400.css';
 		}
 	}
 	/* Arriving from another page: the name and directory travel down from the top bar, so the intro is skipped. */
-	:global(html.from-inside) :is(.osd, .name, .rule, .role, .directory) {
+	:global(html.from-inside) :is(.osd, .name, .role, .directory) {
 		visibility: visible;
 		animation: none;
 	}
@@ -483,15 +470,8 @@ import '@fontsource/vt323/latin-400.css';
 	:global(html.from-inside) .name {
 		transition: text-shadow 0.5s ease;
 	}
-	:global(html.from-inside) .rule {
-		transition: box-shadow 0.5s ease;
-	}
 	:global(html.flat-name) .name {
 		text-shadow: none;
-		transition: none;
-	}
-	:global(html.flat-name) .rule {
-		box-shadow: none;
 		transition: none;
 	}
 	@keyframes failsafe {

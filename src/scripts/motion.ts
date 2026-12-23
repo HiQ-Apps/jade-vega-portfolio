@@ -18,12 +18,6 @@ function heroIntro() {
 		.timeline({ defaults: { ease: 'steps(3)' } })
 		.fromTo('.hero .osd', { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3 }, 0.2)
 		.from(split.chars, { autoAlpha: 0, y: 28, duration: 0.35, stagger: 0.06 }, 0.45)
-		.fromTo(
-			'.hero .rule',
-			{ autoAlpha: 0, scaleX: 0, transformOrigin: 'left center' },
-			{ autoAlpha: 1, scaleX: 1, duration: 0.45, ease: 'power2.out' },
-			'>-0.1',
-		)
 		.fromTo('.hero .role', { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.4 }, '>-0.05')
 		.set('.hero .directory', { autoAlpha: 1 }, '<')
 		.from('.hero .directory li', { autoAlpha: 0, x: -12, duration: 0.25, stagger: 0.07 }, '<');
@@ -89,50 +83,6 @@ document.addEventListener('astro:before-preparation', (event) => {
 	if (isHome(event.from) && !isHome(event.to)) document.documentElement.classList.add('flat-name');
 });
 
-/** Where one travelling piece starts and finishes, as the browser worked it out. */
-function journey(piece: string) {
-	const name = `::view-transition-group(${piece})`;
-	const anim = document.getAnimations().find((a) => (a.effect as KeyframeEffect | null)?.pseudoElement === name);
-	const effect = anim?.effect as KeyframeEffect | undefined;
-	const first = effect?.getKeyframes()[0];
-	if (!anim || !effect || !first?.transform) return;
-
-	// Jump to the end for a moment to read where the piece finishes.
-	const now = anim.currentTime;
-	anim.currentTime = effect.getComputedTiming().endTime as number;
-	const end = getComputedStyle(document.documentElement, name);
-	const to = { transform: end.transform, width: end.width, height: end.height };
-	anim.currentTime = now;
-	const from = { transform: String(first.transform), width: String(first.width), height: String(first.height) };
-	return { effect, from, to };
-}
-
-/*
- * The underline stays under the name for the whole climb, shrinking with it, and
- * only then extends across the page as the bar's bottom edge. Going home it draws
- * in to the name's width first, then drops with it. The offsets match the name's
- * timing in global.css, so the two move as one.
- */
-function liftRule(toHome: boolean) {
-	const rule = journey('nav-rule');
-	const name = journey('wordmark');
-	if (!rule || !name) return;
-
-	const edge = toHome ? rule.from : rule.to;
-	const small = toHome ? name.from : name.to;
-	const x = new DOMMatrix(small.transform).e;
-	const y = new DOMMatrix(edge.transform).f;
-	const tucked = { transform: `matrix(1, 0, 0, 1, ${x}, ${y})`, width: small.width, height: edge.height };
-	const easing = 'cubic-bezier(0.65, 0, 0.35, 1)';
-	const [arrive, leave] = toHome ? [0.35 / 1.25, 0.5 / 1.25] : [0.75 / 1.4, 0.9 / 1.4];
-	rule.effect.setKeyframes([
-		{ ...rule.from, easing },
-		{ ...tucked, offset: arrive },
-		{ ...tucked, offset: leave, easing },
-		rule.to,
-	]);
-}
-
 document.addEventListener('astro:before-swap', (event) => {
 	shift =
 		isHome(event.from) !== isHome(event.to)
@@ -143,9 +93,6 @@ document.addEventListener('astro:before-swap', (event) => {
 					done: event.viewTransition.finished,
 				}
 			: undefined;
-	if (!shift) return;
-	const { toHome } = shift;
-	event.viewTransition.ready.then(() => liftRule(toHome)).catch(() => {});
 });
 
 /*
@@ -269,20 +216,23 @@ document.addEventListener('astro:before-swap', (event) => {
 			});
 			play('old(page-content)', { opacity: [1, 0] }, { duration: Math.min(cleared, 250), easing: 'ease-in' });
 			const landing = cleared;
+			// What fades in starts a little before the last part is quite gone: it begins faint, so
+			// nothing shows over anything, and the screen is not left empty between the pages.
+			const fading = Math.max(0, cleared - 140);
 
 			// Only then the new page, so nothing passes over anything else. Her portrait does not
 			// slide in: it fades in where it stands. The rest come in the other way round from how
 			// the old page left: the last to leave, the first to arrive.
-			play('new(page-content)', { opacity: [0, 1] }, { duration: 300, delay: landing, easing: 'ease-out' });
+			play('new(page-content)', { opacity: [0, 1] }, { duration: 300, delay: fading, easing: 'ease-out' });
 			// The about page's line down the portrait starts as the portrait starts to fade in.
 			document
 				.querySelector('.about .photo')
 				?.getAnimations({ subtree: true })
 				.filter((animation) => (animation as CSSAnimation).animationName === 'rule-down')
-				.forEach((animation) => animation.effect?.updateTiming({ delay: landing + Number(animation.currentTime ?? 0) }));
+				.forEach((animation) => animation.effect?.updateTiming({ delay: fading + Number(animation.currentTime ?? 0) }));
 			arriving.reverse().forEach((part, i) => {
 				if (part.name === 'shift-portrait')
-					return play(`new(${part.name})`, { opacity: [0, 1] }, { duration: 700, delay: landing, easing: 'ease-out' });
+					return play(`new(${part.name})`, { opacity: [0, 1] }, { duration: 700, delay: fading, easing: 'ease-out' });
 				play(`new(${part.name})`, { translate: [away(part), '0px 0px'] }, {
 					duration: 600,
 					delay: landing + i * 60,

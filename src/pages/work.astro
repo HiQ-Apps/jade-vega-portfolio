@@ -335,8 +335,11 @@ const schema = [
 			(event) => {
 				if (event.pointerType !== 'mouse') return;
 				[tx, ty] = [event.clientX, event.clientY];
-				// None over the bar: it fades there, and comes back at the mouse below it.
-				if ((event.target as Element).closest?.('.site-header')) {
+				// None over the bar: it fades there, and comes back at the mouse below it. None
+				// either while the page is still changing to or from this one: the mouse is then over
+				// the change, not the page, and the circle would tint the bar's parts as they land.
+				const changing = /\b(hero-shift|page-shift)\b/.test(root.className);
+				if (changing || (event.target as Element).closest?.('.site-header')) {
 					root.removeAttribute('data-lens');
 					return wake();
 				}

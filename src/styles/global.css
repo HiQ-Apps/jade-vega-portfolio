@@ -224,8 +224,8 @@ html.hero-shift::view-transition-new(nav-contact) {
  * Leaving home, in three beats:
  * 1. the footage fades to black (the role and tape readout go with it, and
  *    the links stay);
- * 2. the name rises to the bar with its underline beneath it, and the links follow;
- *    once they have landed the underline extends across the page as the bar's edge;
+ * 2. the name rises to the bar and the links follow;
+ *    once they have landed the bar's edge fades in;
  * 3. the page content fades in.
  */
 html.hero-shift::view-transition-group(hero-role),
@@ -248,11 +248,9 @@ html.hero-shift::view-transition-new(nav-contact) {
 html.hero-shift::view-transition-group(wordmark) {
 	animation-delay: 0.35s;
 }
-/* 0.35s to 1.75s. Its steps are set by liftRule in motion.ts, which relies on these times. */
-html.hero-shift::view-transition-group(nav-rule) {
-	animation-duration: 1.4s;
-	animation-delay: 0.35s;
-	animation-timing-function: linear;
+/* The bar's edge does not travel: it fades in once the links have landed. */
+html.hero-shift::view-transition-new(nav-rule) {
+	animation: calm-in 0.35s 1.3s ease-out both !important;
 }
 /* The name changes to its bar colour late and briefly: by then it is small, so it stays sharp. */
 html.hero-shift::view-transition-old(wordmark),
@@ -321,9 +319,8 @@ html.hero-shift.from-paused::view-transition-new(play-mark) {
 
 /*
  * Returning home is the same three beats backwards:
- * 1. the page content fades out, leaving black, and the bar's edge draws in until
- *    it is only as wide as the name;
- * 2. the links, then the name with its underline, drop to their hero positions (the
+ * 1. the page content and the bar's edge fade out, leaving black;
+ * 2. the links, then the name, drop to their hero positions (the
  *    name switches to its hero lettering before it grows, so it stays sharp);
  * 3. the footage fades in, then the role.
  */
@@ -336,10 +333,9 @@ html.hero-shift.from-inside::view-transition-new(wordmark) {
 	animation-duration: 0.2s !important;
 	animation-delay: 0.2s !important;
 }
-/* 0.1s to 1.35s; see liftRule in motion.ts. */
-html.hero-shift.from-inside::view-transition-group(nav-rule) {
-	animation-duration: 1.25s;
-	animation-delay: 0.1s;
+/* The bar's edge goes with the page content. */
+html.hero-shift.from-inside::view-transition-old(nav-rule) {
+	animation: calm-out 0.25s ease-in both !important;
 }
 html.hero-shift.from-inside::view-transition-group(nav-contact) {
 	animation-delay: 0.45s;
@@ -720,9 +716,8 @@ html:has(body.has-header) {
  * The line under the chosen item of a row (see underline.ts), in the paint's colour. It slides
  * from the old choice to the new one.
  */
-.site-header .directory ul,
-#media-list,
-#about-tabs {
+/* Without weight, so a row that is a dropdown on small screens keeps its own place (work.astro, about.astro). */
+:where(.site-header .directory ul, #media-list, #about-tabs) {
 	position: relative;
 }
 .chosen-line {
@@ -771,4 +766,9 @@ html.hero-shift .chosen-line {
 	.chosen-line {
 		transition: none;
 	}
+}
+
+/* A change of page cut short (cut.ts): the page under the bar stays out of sight until the next one is in. */
+html.cut :is(.frame, .bubbles, .lens) {
+	opacity: 0 !important;
 }
