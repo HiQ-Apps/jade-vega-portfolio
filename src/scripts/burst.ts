@@ -248,7 +248,9 @@ document.addEventListener('astro:before-preparation', (event) => {
 	if (!bursting(event.from, event.to) || shown) return;
 	arriving = isContact(event.to) ? 'contact' : 'page';
 	const key = `${event.from.pathname}>${event.to.pathname}`;
-	if (going?.key !== key) going = { key, gone: arriving === 'contact' ? stepAside() : linesLeave() };
+	// A change cut short has already taken the page out of sight (cut.ts): nothing is left to leave.
+	const hidden = root.classList.contains('cut');
+	if (going?.key !== key) going = { key, gone: hidden ? Promise.resolve() : arriving === 'contact' ? stepAside() : linesLeave() };
 	const { gone } = going;
 	const load = event.loader;
 	event.loader = () => Promise.all([load(), gone]).then(() => {});

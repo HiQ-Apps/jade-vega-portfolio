@@ -14,6 +14,8 @@ const root = document.documentElement;
 type Change = { finished: Promise<unknown>; skipTransition(): void };
 let current: Change | null = null;
 let cutting = false;
+// Where the last click asked to go. Clicks while a change is being cut are not lost: the last one wins.
+let next: string | null = null;
 
 document.addEventListener('astro:before-swap', (event) => {
 	const change = event.viewTransition;
@@ -68,7 +70,9 @@ function hurry(then: () => void) {
 
 async function cut(href: string) {
 	const change = current;
-	if (!change || cutting) return;
+	if (!change) return;
+	next = href;
+	if (cutting) return;
 	cutting = true;
 	// Between the home page and the others the bar itself is on the move, so it fades too.
 	const all = root.classList.contains('hero-shift');
@@ -87,7 +91,11 @@ async function cut(href: string) {
 	// Held at nothing, they would hold the next change's parts of the same names at nothing too.
 	fades.forEach((fade) => fade.cancel());
 	cutting = false;
-	navigate(href);
+	const to = next ?? href;
+	next = null;
+	// Back to the page the cut change had already reached: it only has to show again.
+	if (new URL(to).pathname === location.pathname) return root.classList.remove('cut');
+	navigate(to);
 }
 
 window.addEventListener(
@@ -100,6 +108,8 @@ window.addEventListener(
 		event.stopPropagation();
 		if (el instanceof HTMLAnchorElement) {
 			const to = new URL(el.href);
+			// Mid-cut, the click only changes where the cut ends up.
+			if (cutting) return void cut(to.href);
 			// Already on its way there: just get there sooner.
 			if (to.pathname === location.pathname) return hurry(() => {});
 			return void cut(to.href);
