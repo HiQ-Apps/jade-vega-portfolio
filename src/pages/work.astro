@@ -375,14 +375,12 @@ const schema = [
 		 * aside while it does, and is back at the same place and size when it is over.
 		 */
 		const wordmark = document.querySelector<HTMLElement>('.site-header .wordmark');
-		const contact = document.querySelector<HTMLElement>('#contact');
 		if (wordmark)
 			flood({
 				canvases: [...document.querySelectorAll<HTMLCanvasElement>('canvas.flood')],
 				name: wordmark,
 				hold: document,
 				active: () =>
-					!contact?.matches(':popover-open') &&
 					!document.querySelector('dialog[open]') &&
 					!document.documentElement.classList.contains('view-shift'),
 				trail: false,
@@ -1724,10 +1722,6 @@ const schema = [
 		:global(html[data-lens-big]) .lens {
 			--size: 9rem;
 		}
-		/* The contact details have a circle of their own (ContactPopover). */
-		:global(html:has(#contact:popover-open)) :is(.lens, .bubbles) {
-			visibility: hidden;
-		}
 		/*
 		 * Still there while the pictures change places. The browser shows pictures of the page
 		 * then, so the circle gets its own, kept live: no animation of its own, so it follows
@@ -2426,8 +2420,8 @@ const schema = [
 		}
 	}
 	/*
-	 * Tablets: on the way to the contact details the media burst up out of the page one after
-	 * another, and the piece drops away below (see stepAside in ContactPopover).
+	 * Tablets: on the way to the contact page the media burst up out of the page one after
+	 * another, and the piece drops away below (see burst.ts).
 	 */
 	@property --apart {
 		syntax: '<integer>';

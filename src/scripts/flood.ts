@@ -308,7 +308,7 @@ export function flood(options: FloodOptions) {
 		(e) => {
 			const event = e as PointerEvent;
 			if (event.pointerType !== 'mouse' || event.button !== 0 || still.matches || phase !== 'still' || !active()) return;
-			if ((event.target as Element).closest('a, button, input, select, textarea, dialog, [popover]:not(#contact)')) return;
+			if ((event.target as Element).closest('a, button, input, select, textarea, dialog, [popover]')) return;
 			if (!fine.matches || !ready().length) return;
 			event.preventDefault();
 			learnName();

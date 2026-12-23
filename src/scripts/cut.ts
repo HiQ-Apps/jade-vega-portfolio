@@ -5,7 +5,7 @@
  *  - another page: what is on the move fades out quickly, the page is let go of the change, and
  *    the next page's change starts from the bar alone (the page under it stays out of sight, so
  *    nothing of it shows again on the way out);
- *  - the page already on its way, or a button (menu, paint, contact): the change hurries to its
+ *  - the page already on its way, or a button (menu, paint): the change hurries to its
  *    end, then the button is pressed.
  */
 import { navigate } from 'astro:transitions/client';

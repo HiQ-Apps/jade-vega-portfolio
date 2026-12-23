@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
 import { SplitText } from 'gsap/SplitText';
+import { bursting } from './burst';
 
 gsap.registerPlugin(SplitText);
 
@@ -100,7 +101,7 @@ document.addEventListener('astro:before-swap', (event) => {
  * On phones, between home and the other pages, the old page goes by itself: it starts to fade at
  * the tap, while the next page loads, rather than waiting for the browser's pictures of both. Only
  * the name and the dot are left for the change to carry, on timings of their own (.left-first in
- * global.css). Not while the menu or the contact details are open, which have their own way out.
+ * global.css). Not while the menu is open, which has its own way out.
  */
 const LEAVE = 200; // ms
 const phone = window.matchMedia('(max-width: 37.49rem)');
@@ -116,7 +117,7 @@ document.addEventListener('astro:before-preparation', (event) => {
 		!still.matches &&
 		isHome(event.from) !== isHome(event.to) &&
 		event.navigationType !== 'traverse' &&
-		!document.querySelector('.site-header[data-open], #contact:popover-open');
+		!document.querySelector('.site-header[data-open]');
 	if (!leftFirst) return stay();
 	// Already out of sight when the change before this one was cut short (cut.ts).
 	const duration = document.documentElement.classList.contains('cut') ? 0 : LEAVE;
@@ -129,7 +130,7 @@ document.addEventListener('astro:before-preparation', (event) => {
 		fade('.hero :is(video, .play, .play-arrow, .counter, .role, [data-shift])', { opacity: 0 });
 		// The words alone: the red dot beside them stays, to become the paint dot.
 		fade('.hero .rec', { color: 'transparent', textShadow: 'none' });
-	} else fade('.frame, .bubbles, .lens, .menu-toggle', { opacity: 0 });
+	} else fade('.frame, .bubbles, .lens, .contact-lens, .menu-toggle', { opacity: 0 });
 	// By the clock, not the fades' own ends, which wait for a frame and so hold a slow phone up.
 	const gone = new Promise((done) => setTimeout(done, duration));
 	const load = event.loader;
@@ -167,17 +168,23 @@ document.addEventListener('astro:before-swap', (event) => {
  * which replaces the root's classes.
  */
 const pathOf = (url: URL) => url.pathname.replace(/\/$/, '');
-const between = (from: URL, to: URL) => !isHome(from) && !isHome(to) && pathOf(from) !== pathOf(to);
-const pageShift = (to: URL, arrived = false) => {
+/** A change between two pages under the bar, which stays where it is. */
+const inner = (from: URL, to: URL) => !isHome(from) && !isHome(to) && pathOf(from) !== pathOf(to);
+// To and from the contact page the parts burst off and spring back by themselves (burst.ts): only the bar is this change's.
+const between = (from: URL, to: URL) => inner(from, to) && !bursting(from, to);
+const pageShift = (from: URL, to: URL, arrived = false) => {
 	const root = document.documentElement;
 	root.classList.add('page-shift');
+	root.classList.toggle('burst', bursting(from, to));
+	// The link of the page being left: its mark turns back into a pause (Base.astro).
+	if (arrived) document.querySelector(`.site-header .directory a[href="${pathOf(from)}"]`)?.setAttribute('data-left', '');
 	// Only the new page plays its bar's marks turning into each other; the old one holds still.
 	root.classList.toggle('page-arrived', arrived);
 	root.classList.toggle('to-about', pathOf(to) === '/about');
 	root.classList.toggle('to-work', pathOf(to) === '/work');
 };
 const endPageShift = () =>
-	document.documentElement.classList.remove('page-shift', 'page-arrived', 'to-about', 'to-work');
+	document.documentElement.classList.remove('page-shift', 'page-arrived', 'to-about', 'to-work', 'burst');
 
 /** The parts that move, by the names global.css gives them. In order of leaving. */
 const PARTS: [string, string][] = [
@@ -190,7 +197,7 @@ const PARTS: [string, string][] = [
 	['.about .portrait', 'shift-portrait'],
 ];
 type Part = { name: string; box: DOMRect };
-/** Where each part on the page is now, if it is showing (not already stepped aside for the contact details). */
+/** Where each part on the page is now, if it is showing. */
 const measure = (shown = false): Part[] =>
 	PARTS.flatMap(([selector, name]) => {
 		const element = document.querySelector<HTMLElement>(selector);
@@ -216,18 +223,23 @@ const away = ({ box }: Part) => {
 };
 
 document.addEventListener('astro:before-preparation', (event) => {
-	if (between(event.from, event.to)) pageShift(event.to);
+	if (inner(event.from, event.to)) pageShift(event.from, event.to);
 	else endPageShift();
 });
 document.addEventListener('astro:before-swap', (event) => {
-	if (!between(event.from, event.to)) return endPageShift();
+	if (!inner(event.from, event.to)) return endPageShift();
+	if (bursting(event.from, event.to)) {
+		document.addEventListener('astro:after-swap', () => pageShift(event.from, event.to, true), { once: true });
+		event.viewTransition.finished.finally(endPageShift);
+		return;
+	}
 	const leaving = measure(true);
 	let arriving: Part[] = [];
 	const sliding: Animation[] = [];
 	document.addEventListener(
 		'astro:after-swap',
 		() => {
-			pageShift(event.to, true);
+			pageShift(event.from, event.to, true);
 			arriving = measure();
 		},
 		{ once: true },

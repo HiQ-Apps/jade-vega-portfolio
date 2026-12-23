@@ -583,6 +583,26 @@ html.hero-shift.from-inside::view-transition-group(paint-dot) {
 }
 
 /*
+ * To and from the contact page (burst.ts): the parts of the page and the lines of the details
+ * move by themselves, before the change and after it. The change only swaps the emptied page
+ * for the next one, which is shown as it is, about to fill.
+ */
+html.burst.page-shift :is(.reel :is(.media, .viewer, .grid, .strip), .about :is(.text, .tab-row, .portrait)) {
+	view-transition-name: none;
+}
+html.burst::view-transition-old(page-content) {
+	display: none;
+}
+/* The page being come back to, until its parts are ready to spring in. */
+html.springing :is(.frame, .site-footer) {
+	visibility: hidden;
+}
+/* While parts are off the side, the page must not grow sideways to hold them. */
+html.stepped-aside body {
+	overflow-x: clip;
+}
+
+/*
  * Work page, switching between the list and the grid. The chosen piece and the ones seen in
  * both views travel between their two places, and the others slide off or onto the screen,
  * all along paths set in work.astro. The headings fade.
