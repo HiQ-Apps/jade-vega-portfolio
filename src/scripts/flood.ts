@@ -13,6 +13,7 @@ import { Layer, nameShape, type Frame, type NameShape } from './splash';
 
 const SWELL = 1400; // ms of holding before the flood
 const SURGE = 50; // ms of the snap out to the edges: two or three frames
+const POUR = 650; // ms of the same on a small screen, where it pours out instead
 const FLOODED = 1500; // ms the screen stays pink
 const DRAIN = 2400;
 const INTO = 3600; // pouring into her name instead: long enough for the letters to fill slowly
@@ -33,6 +34,7 @@ const bezier = (x1: number, y1: number, x2: number, y2: number) => {
 };
 const sinking = bezier(0.55, 0, 0.85, 0.5); // slowly, then all in a rush
 const pouring = bezier(0.45, 0, 0.3, 1); // into the name: easing in to it, not rushing at it
+const spreading = bezier(0.4, 0.15, 0.3, 1); // out over a small screen: on from the swell's own pace, faster, then settling
 const between = (a: number, b: number, t: number) => {
 	const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
 	return u * u * (3 - 2 * u);
@@ -82,6 +84,12 @@ export function flood(options: FloodOptions) {
 	const rest = options.rest ?? (() => REST);
 	const fine = matchMedia('(hover: hover) and (pointer: fine)');
 	const still = matchMedia('(prefers-reduced-motion: reduce)');
+	/*
+	 * A phone-sized screen. The circle swells to a share of the screen's short side, which there
+	 * is a small part of the way to the far corner: snapping the rest in two frames reads as a
+	 * flicker, not as paint giving way. So there it pours out, carrying on from the swell.
+	 */
+	const little = matchMedia('(max-width: 37.49rem), (max-height: 37.49rem)');
 	if (canvases.length !== 2 || !Layer.supported()) return null;
 
 	// The colour picked in the bar, her pink unless another was chosen.
@@ -199,9 +207,9 @@ export function flood(options: FloodOptions) {
 				drainAt = 0;
 			}
 		} else if (phase === 'flooded') {
-			// The circle gives way: it snaps out to fill the screen in a couple of frames.
-			const u = Math.min(1, (now - since) / SURGE);
-			radius = from + (goal - from) * (1 - (1 - u) ** 4);
+			// The circle gives way: it snaps out to fill the screen in a couple of frames, or pours out over a small one.
+			const u = Math.min(1, (now - since) / (little.matches ? POUR : SURGE));
+			radius = from + (goal - from) * (little.matches ? spreading(u) : 1 - (1 - u) ** 4);
 			if (u >= 1 && !drainAt) drainAt = now + FLOODED;
 			if (drainAt && now >= drainAt) {
 				if (gone) {
