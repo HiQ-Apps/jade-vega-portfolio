@@ -620,8 +620,12 @@ const schema = [
 			});
 		};
 
-		/** Moves to a piece once its picture is ready, so there is never a blank in between. */
-		const show = async (index: number, axis?: Axis) => {
+		/**
+		 * Moves to a piece once its picture is ready, so there is never a blank in between.
+		 * With `cut` the piece simply takes the last one's place: coming from the grid, the piece
+		 * shown before must not fade out in view first.
+		 */
+		const show = async (index: number, axis?: Axis, cut = false) => {
 			if (index === wanted) return;
 			wanted = index;
 			frames.forEach((frame, i) => {
@@ -642,7 +646,7 @@ const schema = [
 			shown = index;
 			if (from === index) return;
 			pieces[from].querySelector('video')?.pause();
-			if (!reduceMotion.matches) return slide(pieces[from], pieces[index]);
+			if (!reduceMotion.matches && !cut) return slide(pieces[from], pieces[index]);
 			pieces[from].hidden = true;
 			pieces[index].hidden = false;
 		};
@@ -710,7 +714,7 @@ const schema = [
 			const by = stops()[index] * length - at;
 			settle();
 			gliding = window.setTimeout(settle, 1000);
-			const ready = show(index, axis ?? undefined);
+			const ready = show(index, axis ?? undefined, instant);
 			const behavior = instant || reduceMotion.matches ? 'instant' : 'smooth';
 			if (wide.matches) window.scrollBy({ top: by, behavior });
 			else strip.scrollBy({ left: by, behavior });
