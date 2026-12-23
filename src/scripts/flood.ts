@@ -9,7 +9,7 @@
  * it for their circle all the time; the work page only while the paint is out, its own
  * circle standing in the rest of the time.
  */
-import { Layer, nameShape, type Frame, type NameShape } from './splash';
+import { Layer, nameShape, type Frame, type NameShape, type Wave, type Drop } from './splash';
 
 const SWELL = 1400; // ms of holding before the flood
 const POUR = 650; // ms of pouring out to the edges, at the least
@@ -35,6 +35,7 @@ const bezier = (x1: number, y1: number, x2: number, y2: number) => {
 const sinking = bezier(0.55, 0, 0.85, 0.5); // slowly, then all in a rush
 const pouring = bezier(0.45, 0, 0.3, 1); // into the name: easing in to it, not rushing at it
 const spreading = bezier(0.4, 0.15, 0.3, 1); // out over the screen: on from the swell's own pace, faster, then settling
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const between = (a: number, b: number, t: number) => {
 	const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
 	return u * u * (3 - 2 * u);
@@ -156,7 +157,43 @@ export function flood(options: FloodOptions) {
 	};
 	const hideCanvases = () => canvases.forEach((canvas) => canvas.matches(':popover-open') && canvas.hidePopover());
 
+	/*
+	 * Drawing back, the paint's edge turns to a splat: a lumpy body with arms flung out, some
+	 * with a loose drop past their end. A new one each flood. It fills the screen as a plain
+	 * round, so nothing of the splat shows until it retreats.
+	 */
+	const newSplash = () => {
+		const ks = [2, 3, 4, 5, 6, 7, 9];
+		const raw = ks.map(() => 0.3 + Math.random());
+		const total = raw.reduce((a, b) => a + b, 0);
+		const waves: Wave[] = ks.map((k, i) => ({
+			k,
+			phase: Math.random() * Math.PI * 2,
+			amp: raw[i] / total,
+			drift: (Math.random() - 0.5) * 0.0016,
+		}));
+		// Arms spread round the splat, a little off even, some long, some stubby; about half throw a drop.
+		const count = 9 + Math.floor(Math.random() * 2);
+		const turn = Math.random() * Math.PI * 2;
+		const drops: Drop[] = Array.from({ length: count }, (_, i) => ({
+			at: turn + ((i + (Math.random() - 0.5) * 0.6) / count) * Math.PI * 2,
+			width: 0.08 + Math.random() * 0.08,
+			reach: 0.15 + Math.random() ** 1.3 * 0.65,
+			drip: Math.random() < 0.5 ? 0.6 + Math.random() * 0.6 : 0,
+		}));
+		ready().forEach((layer) => layer.splash(waves, drops));
+	};
+	// How much of a splat the edge is (0 a circle, 1 the full splat): last frame's, and the phase's start.
+	let edge = 0;
+	let edgeFrom = 0;
+	// Only paint that filled the screen retreats as a splat: let go mid-swell, the circle shrinks back as a circle.
+	let splatting = false;
+	/** The splat comes on gently over the first part of a retreat, and is gone again by the time the paint is small. */
+	const splat = (t: number, over: number, small: number) =>
+		splatting ? Math.min(Math.max(edgeFrom, between(0, over, t)), clamp01((radius - small) / (small * 4))) : 0;
 	const start = (next: typeof phase, now: number) => {
+		splatting = next === 'draining' || next === 'into' ? phase === 'flooded' || (splatting && phase === 'draining') : false;
+		edgeFrom = edge;
 		phase = next;
 		since = now;
 		from = radius;
@@ -206,6 +243,7 @@ export function flood(options: FloodOptions) {
 			radius = from + (goal - from) * t ** 3;
 			if (t >= 1) {
 				goal = reach();
+				newSplash();
 				start('flooded', now);
 				drainAt = 0;
 			}
@@ -227,6 +265,7 @@ export function flood(options: FloodOptions) {
 			const t = Math.min(1, (now - since) / DRAIN);
 			if (!trail) home = rest();
 			radius = from + (home - from) * sinking(t);
+			f.splash = splat(t, 0.3, home);
 			if (t >= 1) calm();
 		} else if (phase === 'into') {
 			/*
@@ -237,6 +276,7 @@ export function flood(options: FloodOptions) {
 			 */
 			const t = Math.min(1, (now - since) / INTO);
 			radius = from * (1 - pouring(t));
+			f.splash = splat(t, 0.2, REST);
 			f.mix = between(0.2, 0.62, t);
 			f.grow = radius * 0.6 - 1.2 * between(0.86, 1, t);
 			f.wobble = 6 * Math.min(1, radius / 90);
@@ -251,6 +291,7 @@ export function flood(options: FloodOptions) {
 				name.animate({ scale: [1, 1.03, 1] }, { duration: 520, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)' });
 			}
 		}
+		edge = f.splash;
 		// Just a circle (resting, or swelling under the hold): the page may keep it in bounds (data-small).
 		const small = phase === 'still' || phase === 'swelling';
 		if (small !== wasSmall) {
@@ -410,6 +451,8 @@ export function flood(options: FloodOptions) {
 	// Carrying on with paint handed over: the same circle, at the same size, at the same moment.
 	const take = (paint: Paint) => {
 		({ phase, x, y, tx, ty, radius, from, goal, since, drainAt, gone } = paint);
+		// Handed over, it carries on as a plain round.
+		[splatting, edge, edgeFrom] = [false, 0, 0];
 		learnName();
 		on = true;
 		shown = 1;
