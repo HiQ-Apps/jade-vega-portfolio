@@ -402,6 +402,46 @@ html.hero-shift.from-inside::view-transition-group(paint-dot) {
 }
 
 /*
+ * On phones the links are in the menu, so none of them travel and the time left for them would
+ * be an empty black screen. The next page comes in as the name lands; going home, the name sets
+ * off as the page finishes fading, and everything after it comes that much sooner.
+ */
+@media (max-width: 37.49rem) {
+	html.hero-shift:not(.from-inside)::view-transition-group(page-content) {
+		animation-delay: 1.05s;
+	}
+	html.hero-shift.from-inside::view-transition-group(wordmark) {
+		animation-delay: 0.25s;
+	}
+	html.hero-shift.from-inside::view-transition-old(site-header),
+	html.hero-shift.from-inside::view-transition-new(site-header) {
+		animation-delay: 0.15s !important;
+	}
+	html.hero-shift.from-inside::view-transition-group(play-arrow),
+	html.hero-shift.from-inside::view-transition-group(paint-dot) {
+		animation-delay: 0.5s;
+	}
+	html.hero-shift.from-inside::view-transition-old(root),
+	html.hero-shift.from-inside::view-transition-new(root),
+	html.hero-shift.from-inside::view-transition-old(nav-work),
+	html.hero-shift.from-inside::view-transition-new(nav-work),
+	html.hero-shift.from-inside::view-transition-old(nav-about),
+	html.hero-shift.from-inside::view-transition-new(nav-about),
+	html.hero-shift.from-inside::view-transition-old(nav-contact),
+	html.hero-shift.from-inside::view-transition-new(nav-contact),
+	html.hero-shift.from-inside::view-transition-old(play-arrow),
+	html.hero-shift.from-inside::view-transition-new(play-arrow),
+	html.hero-shift.from-inside::view-transition-old(paint-dot),
+	html.hero-shift.from-inside::view-transition-new(paint-dot) {
+		animation-delay: 0.95s !important;
+	}
+	html.hero-shift.from-inside::view-transition-group(hero-role),
+	html.hero-shift.from-inside::view-transition-group(hero-osd) {
+		animation-delay: 1.3s;
+	}
+}
+
+/*
  * Work <-> about (motion.ts adds .page-shift and .to-about or .to-work). The pages trade places
  * part by part: each slides off through the screen edge nearest to it, and once they are all
  * gone the next page's parts slide in through theirs. Her portrait fades instead. Here the parts get their names; motion.ts moves them.
