@@ -189,6 +189,8 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 		 * back follows, with ripples along both that settle as it fills the new name.
 		 */
 		const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+		// Phones, either way up: the text only fades. Blurring this much of it on every frame makes them stutter.
+		const plain = window.matchMedia('(max-width: 37.49rem), (pointer: coarse) and (max-height: 37.49rem)');
 		let moving: Animation[] = [];
 		const travel = (from: HTMLButtonElement, to: HTMLButtonElement) => {
 			// Measured before stopping the last move, so a quick second choice carries on from there.
@@ -274,7 +276,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 				drift = from.animate(
 					{
 						opacity: [1, 0],
-						filter: ['blur(0)', 'blur(6px)'],
+						...(!plain.matches && { filter: ['blur(0)', 'blur(6px)'] }),
 						translate: [from.style.translate || '0 0', `0 ${-shift}px`],
 					},
 					{ duration: by ? 120 : 180, easing: 'ease-in', fill: 'forwards' },
@@ -293,7 +295,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 				line.animate(
 					{
 						opacity: [0, 0.6, 1],
-						filter: ['blur(10px)', 'blur(3px)', 'blur(0)'],
+						...(!plain.matches && { filter: ['blur(10px)', 'blur(3px)', 'blur(0)'] }),
 						translate: [`0 ${shift}px`, `0 ${shift * 0.2}px`, '0 0'],
 						offset: [0, 0.45, 1],
 					},
@@ -825,6 +827,18 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 			filter: blur(0);
 		}
 	}
+	/* The same without the blur, for phones. */
+	@keyframes surface-plain {
+		0% {
+			opacity: 0;
+		}
+		45% {
+			opacity: 0.6;
+		}
+		100% {
+			opacity: 1;
+		}
+	}
 	.about[data-arrived] :is(.tab-row, .bio p) {
 		animation: none !important;
 	}
@@ -835,6 +849,12 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 		.bio p {
 			animation: surface 0.9s cubic-bezier(0.2, 0.6, 0.3, 1) backwards;
 			animation-delay: calc(0.75s + var(--i, 0) * 0.15s);
+		}
+		@media (max-width: 37.49rem), (pointer: coarse) and (max-height: 37.49rem) {
+			.tab-row,
+			.bio p {
+				animation-name: surface-plain;
+			}
 		}
 	}
 
