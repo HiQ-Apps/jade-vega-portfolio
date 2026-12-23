@@ -16,12 +16,13 @@ const rows = [
 	Opened by the "contact" button in the navigation. Not a box over the page: the page itself
 	steps aside, each part to its nearest edge, and the contact details surface in the space it
 	leaves. Closing (Escape, a click anywhere else, "back" or the button again) lets the page
-	spring back. It stays a popover underneath, so the browser handles Escape, clicking away
-	and the top layer.
+	spring back. It stays a popover underneath, for the top layer, but a manual one: Escape and
+	clicking away are handled here, so that a press on a link to another page does not snap the
+	details shut before that page starts (they leave with the page instead).
 	Written the way a gallery labels an artist: name, then born and where she works, then
 	"Inquiries" with the ways to reach her.
 */}
-<div id="contact" class="contact" popover role="dialog" aria-labelledby="contact-name">
+<div id="contact" class="contact" popover="manual" role="dialog" aria-labelledby="contact-name">
 	<div class="card">
 		<p class="artist" id="contact-name" data-line>Jade Vega</p>
 		<p class="about" data-line>b. 1996, lives and works in Berkeley, California</p>
@@ -58,9 +59,13 @@ const rows = [
 	</div>
 	<p class="visually-hidden" role="status"></p>
 </div>
-{/* The mouse's circle, over the details while they are open: black turns pink, white turns black. */}
-<canvas class="contact-lens lens-invert" popover="manual" aria-hidden="true"></canvas>
-<canvas class="contact-lens lens-tint" popover="manual" aria-hidden="true"></canvas>
+{/*
+	The mouse's circle, over the details while they are open: black turns pink, white turns black.
+	Kept below the bar from the start (data-small, kept up to date by flood.ts): the pointer is on
+	"contact" as the details open, and the circle would otherwise tint it for the first frame.
+*/}
+<canvas class="contact-lens lens-invert" popover="manual" aria-hidden="true" data-small></canvas>
+<canvas class="contact-lens lens-tint" popover="manual" aria-hidden="true" data-small></canvas>
 
 <script>
 	/*
@@ -396,6 +401,38 @@ const rows = [
 			{ capture: true, signal: leaving.signal },
 		);
 
+		/*
+		 * Closing by hand: a press anywhere outside the details closes them as it comes down,
+		 * except on the button that toggles them, and on a link to another page, whose click
+		 * takes them away with the page instead (depart, below). The browser's own light
+		 * dismiss shut them as the press came up, a moment before that click, so the page
+		 * change began with the page springing back under it.
+		 */
+		const elsewhere = (target: Element) => {
+			const link = target.closest<HTMLAnchorElement>('a[href]');
+			return !!link && link.origin === location.origin && !samePage(link) && !link.target && !link.hasAttribute('download');
+		};
+		// Where the last press was, for the paint to go back into when leaving for another page.
+		let pressed: [number, number] | null = null;
+		document.addEventListener(
+			'pointerdown',
+			(event) => {
+				pressed = [event.clientX, event.clientY];
+				const target = event.target as Element;
+				if (!event.isPrimary || !popover.matches(':popover-open') || popover.contains(target)) return;
+				if (target.closest('[popovertarget="contact"]') || elsewhere(target)) return;
+				popover.hidePopover();
+			},
+			{ capture: true, signal: leaving.signal },
+		);
+		document.addEventListener(
+			'keydown',
+			(event) => {
+				if (event.key === 'Escape' && popover.matches(':popover-open')) popover.hidePopover();
+			},
+			{ signal: leaving.signal },
+		);
+
 		popover.addEventListener('beforetoggle', (event) => {
 			// On the way to another page the page stays where it is, out of sight.
 			if (departing) return;
@@ -460,9 +497,21 @@ const rows = [
 		 */
 		const depart = () => {
 			surfacing.forEach((animation) => animation.pause());
-			// The mouse's circle goes with them.
+			/*
+			 * The mouse's circle goes with them. Paint that has flooded the screen draws back into
+			 * the point that was pressed (the link, in the bar) as they go, rather than fading
+			 * over them; just the circle, out of sight under the bar there, simply fades.
+			 */
+			popover.dispatchEvent(new Event('depart'));
+			const [x, y] = pressed ?? [innerWidth / 2, innerHeight / 2];
+			const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
 			document.querySelectorAll<HTMLElement>('.contact-lens').forEach((lens) =>
-				lens.animate({ opacity: [getComputedStyle(lens).opacity, '0'] }, { duration: 150, fill: 'forwards' }),
+				calm.matches || lens.hasAttribute('data-small')
+					? lens.animate({ opacity: [getComputedStyle(lens).opacity, '0'] }, { duration: 150, fill: 'forwards' })
+					: lens.animate(
+							{ clipPath: [`circle(${reach}px at ${x}px ${y}px)`, `circle(0px at ${x}px ${y}px)`] },
+							{ duration: OUT + STAGGER, easing: 'cubic-bezier(0.55, 0, 0.8, 0.4)', fill: 'forwards' },
+						),
 			);
 			const area = popover.getBoundingClientRect();
 			const shown = lines.filter((line) => line.checkVisibility({ opacityProperty: true }));
@@ -541,6 +590,7 @@ const rows = [
 			signal: leaving.signal,
 		});
 		if (!circle) return;
+		contact.addEventListener('depart', () => circle.part(), { signal: leaving.signal });
 		// Shown with the details, after them so it is over them; gone with them.
 		contact.addEventListener(
 			'toggle',
@@ -722,6 +772,13 @@ const rows = [
 		background: none;
 		overflow: visible;
 		pointer-events: none;
+	}
+	/*
+	 * Under the bar, the circle stops at its edge rather than going over it. Once the paint
+	 * floods, it covers the bar too.
+	 */
+	:global(body.has-header) .contact-lens[data-small] {
+		clip-path: inset(var(--header-h) 0 0 0);
 	}
 	.lens-invert {
 		mix-blend-mode: difference;

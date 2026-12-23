@@ -166,6 +166,8 @@ export function flood(options: FloodOptions) {
 	};
 	// While the paint is out, the canvas draws her name (outlined, filling), not the page.
 	let lettered = false;
+	// Leaving for another page (part): her name goes with the other lines, so the canvas no longer draws it.
+	let parted = false;
 	const letter = (on: boolean) => {
 		if (on === lettered) return;
 		lettered = on;
@@ -206,6 +208,7 @@ export function flood(options: FloodOptions) {
 
 	// Everything, every frame.
 	let frame = 0;
+	let wasSmall: boolean | null = null;
 	const tick = (now: number) => {
 		frame = 0;
 		/*
@@ -282,10 +285,16 @@ export function flood(options: FloodOptions) {
 			}
 		}
 		edge = f.splash;
+		// Just a circle (resting, or swelling under the hold): the page may keep it in bounds (data-small).
+		const small = phase === 'still' || phase === 'swelling';
+		if (small !== wasSmall) {
+			wasSmall = small;
+			canvases.forEach((canvas) => canvas.toggleAttribute('data-small', small));
+		}
 		f.radius = radius;
 		f.x = x;
 		f.y = y;
-		f.letters = phase !== 'still' && !!shape;
+		f.letters = phase !== 'still' && !!shape && !parted;
 		f.full = f.letters || (phase !== 'still' && phase !== 'swelling');
 		letter(f.letters);
 		// Without trail, the canvases are gone once it is a plain circle again.
@@ -397,7 +406,7 @@ export function flood(options: FloodOptions) {
 		phase === 'still' ? null : { phase, x, y, tx, ty, radius, from, goal, speed, since, drainAt, snap, edge, edgeFrom, gone, splash: splashed };
 	const hide = () => {
 		// Paint still out as the contact details close: the page under them carries on with it.
-		const left = trail && !signal.aborted ? snapshot() : null;
+		const left = trail && !signal.aborted && !parted ? snapshot() : null;
 		calm();
 		on = false;
 		shown = 0;
@@ -464,5 +473,16 @@ export function flood(options: FloodOptions) {
 		},
 		/** Gone with whatever it was over. */
 		hide,
+		/**
+		 * Leaving for another page with the paint out: her name is the page's own text again, to
+		 * leave with the rest, and the paint is not handed on to the page underneath.
+		 */
+		part() {
+			parted = true;
+			// At once: the page's own letters take over on the very pixels the canvas's were on.
+			name.style.transition = 'none';
+			letter(false);
+			wake();
+		},
 	};
 }

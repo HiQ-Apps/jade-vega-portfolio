@@ -106,10 +106,10 @@ const inWork = path.startsWith('/work');
 							<span class="paint-dot" aria-hidden="true" />
 						</button>
 						<div class="paint-choices" id="paint-choices" role="radiogroup" aria-label="Paint colour">
-							<button type="button" role="radio" data-paint="pink" style="--dot: var(--blossom); --dx: 0; --dy: -1; --turn: 0deg" aria-label="Pink"><span /></button>
-							<button type="button" role="radio" data-paint="lilac" style="--dot: var(--lilac); --dx: 1; --dy: 0; --turn: 90deg" aria-label="Lilac"><span /></button>
-							<button type="button" role="radio" data-paint="white" style="--dot: #fff; --dx: 0; --dy: 1; --turn: 0deg" aria-label="White"><span /></button>
-							<button type="button" role="radio" data-paint="mist" style="--dot: var(--mist); --dx: -1; --dy: 0; --turn: 90deg" aria-label="Blue"><span /></button>
+							<button type="button" role="radio" data-paint="pink" style="--dot: var(--blossom); --dx: 0; --dy: -1" aria-label="Pink"><span /></button>
+							<button type="button" role="radio" data-paint="lilac" style="--dot: var(--lilac); --dx: 1; --dy: 0" aria-label="Lilac"><span /></button>
+							<button type="button" role="radio" data-paint="white" style="--dot: #fff; --dx: 0; --dy: 1" aria-label="White"><span /></button>
+							<button type="button" role="radio" data-paint="mist" style="--dot: var(--mist); --dx: -1; --dy: 0" aria-label="Blue"><span /></button>
 						</div>
 					</div>
 
@@ -243,7 +243,85 @@ const inWork = path.startsWith('/work');
 			});
 		};
 		mark();
-		const openPaint = (open: boolean) => {
+		const still = matchMedia('(prefers-reduced-motion: reduce)');
+		let falling: Animation[] = [];
+		const petals = choices.map((choice) => choice.querySelector('span')!);
+		const landed = () => {
+			falling.forEach((petal) => petal.cancel());
+			falling = [];
+			paint.removeAttribute('data-falling');
+			// Back to nothing at once, unseen: drawing back in from where they popped would show them again.
+			petals.forEach((petal) => {
+				petal.style.transition = 'none';
+				petal.style.removeProperty('scale');
+			});
+			paint.offsetWidth;
+			petals.forEach((petal) => petal.style.removeProperty('transition'));
+		};
+		/*
+		 * Closed without a colour picked (clicked off, Escape, or the middle pressed again): the
+		 * petals pop like the bubbles on the work page (bubbles.ts), one moment apart. Each swells
+		 * a touch, its colour goes, and what is left, a thin ring and a few droplets, spreads a
+		 * little and fades. Picking a colour, they draw back into the middle instead, which takes
+		 * on the colour.
+		 */
+		const POP = 260; // ms, as the bubbles'
+		const ORDER = [0, 2, 1, 3]; // round the flower out of turn, as bubbles go
+		const DROPS = 5;
+		const drops = (petal: number, reach: number, size: number, colour: string) =>
+			Array.from({ length: DROPS }, (_, i) => {
+				const a = petal * 0.9 + (i * Math.PI * 2) / DROPS;
+				return `${(Math.cos(a) * reach).toFixed(2)}px ${(Math.sin(a) * reach).toFixed(2)}px 0 ${size}px ${colour}`;
+			}).join(', ');
+		const fall = () => {
+			if (still.matches) return;
+			// Each pops at the size it is: still growing, or grown under the mouse.
+			const sizes = petals.map((petal) => {
+				const scale = getComputedStyle(petal).scale;
+				return scale === 'none' ? 1 : parseFloat(scale) || 0;
+			});
+			const colours = petals.map((petal) => getComputedStyle(petal).backgroundColor);
+			landed();
+			paint.setAttribute('data-falling', '');
+			falling = petals.flatMap((petal, i) => {
+				const [size, colour] = [sizes[i], colours[i]];
+				petal.style.scale = String(size);
+				// Not grown yet: nothing to pop.
+				if (size < 0.05) return [];
+				const timing: KeyframeAnimationOptions = { duration: POP, delay: ORDER[i] * 35, fill: 'both' };
+				const ring = `inset 0 0 0 1.25px ${colour}`;
+				// Grown (near enough), a petal pops from its middle, as a bubble does; one still
+				// growing keeps to its base, where switching would make it jump.
+				const transformOrigin = Math.abs(size - 1) < 0.2 ? '50% 50%' : getComputedStyle(petal).transformOrigin;
+				return [
+					petal.animate(
+						[
+							{ transformOrigin, scale: size, backgroundColor: colour, boxShadow: ring, opacity: 1, easing: 'ease-out' },
+							{ transformOrigin, scale: size * 1.12, backgroundColor: colour, boxShadow: ring, opacity: 1, offset: 0.22 },
+							{ transformOrigin, scale: size * 1.18, backgroundColor: 'transparent', boxShadow: ring, opacity: 1, offset: 0.28, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' },
+							{ transformOrigin, scale: size * 1.6, backgroundColor: 'transparent', boxShadow: ring, opacity: 0 },
+						],
+						timing,
+					),
+					petal.animate(
+						[
+							{ boxShadow: drops(i, 4, 0, colour), opacity: 0 },
+							{ boxShadow: drops(i, 4, 0, colour), opacity: 0, offset: 0.22 },
+							{ boxShadow: drops(i, 5, 0, colour), opacity: 1, offset: 0.28, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' },
+							{ boxShadow: drops(i, 9, -0.6, colour), opacity: 0 },
+						],
+						{ ...timing, pseudoElement: '::after' },
+					),
+				];
+			});
+			const these = falling;
+			Promise.all(these.map((petal) => petal.finished))
+				.then(() => falling === these && landed())
+				.catch(() => {});
+		};
+		const openPaint = (open: boolean, drop = false) => {
+			if (open) landed();
+			else if (drop && paint.hasAttribute('data-open')) fall();
 			paint.toggleAttribute('data-open', open);
 			opener.setAttribute('aria-expanded', String(open));
 		};
@@ -258,7 +336,7 @@ const inWork = path.startsWith('/work');
 		};
 		opener.addEventListener('click', () => {
 			const open = !paint.hasAttribute('data-open');
-			openPaint(open);
+			openPaint(open, true);
 			if (open) choices.find((choice) => choice.tabIndex === 0)?.focus({ preventScroll: true });
 		});
 		choices.forEach((choice, i) => {
@@ -286,7 +364,7 @@ const inWork = path.startsWith('/work');
 			(event) => {
 				if (event.key !== 'Escape') return;
 				if (paint.hasAttribute('data-open')) {
-					openPaint(false);
+					openPaint(false, true);
 					opener.focus();
 					return;
 				}
@@ -300,7 +378,7 @@ const inWork = path.startsWith('/work');
 			'click',
 			(event) => {
 				if (!header.contains(event.target as Node)) setOpen(false);
-				if (!paint.contains(event.target as Node)) openPaint(false);
+				if (!paint.contains(event.target as Node)) openPaint(false, true);
 			},
 			{ signal: leaving.signal },
 		);
@@ -394,9 +472,14 @@ const inWork = path.startsWith('/work');
 		width: 2.75rem;
 	}
 	@media (min-width: 37.5rem) {
+		/*
+		 * After the links, the open flower as far from the last of them as they are from each
+		 * other, so its petals, popping as it closes, never reach "contact": the links'
+		 * gap, less the bar's own gap and the room the flower does not fill (it is 2.5rem across).
+		 */
 		.paint {
 			order: 1;
-			margin-left: calc(clamp(1rem, 2.6vw, 1.5rem) - 1rem);
+			margin-left: calc(clamp(1rem, 2.6vw, 1.5rem) - 1rem - (2.75rem - 2.5rem) / 2);
 		}
 	}
 	.paint button {
@@ -433,14 +516,14 @@ const inWork = path.startsWith('/work');
 		scale: 1.15;
 	}
 	/*
-	 * The petals wait out of sight under the dot. Opened, they slide out from under it
-	 * together, growing as they come; closed, they draw back in under it.
+	 * The petals, in their places round the middle. Opened, each grows out from under it,
+	 * from its base, one after another round the flower; picked from, they draw back in.
 	 */
 	.paint-choices {
 		position: absolute;
 		inset: 0;
 		visibility: hidden;
-		transition: visibility 0s 0.24s;
+		transition: visibility 0s 0.22s;
 		pointer-events: none;
 	}
 	.paint-choices button {
@@ -450,46 +533,81 @@ const inWork = path.startsWith('/work');
 		top: 50%;
 		width: 1.25rem;
 		height: 1.25rem;
-		translate: -50% -50%;
-		transition: translate 0.22s cubic-bezier(0.5, 0, 0.75, 0);
+		translate: calc(-50% + var(--dx) * var(--reach)) calc(-50% + var(--dy) * var(--reach));
 		pointer-events: auto;
 	}
 	.paint-choices span {
-		width: 0.65rem;
-		height: 1.05rem;
+		/* Long the way it points: across for the side petals, up and down for the others. */
+		width: calc(0.65rem + var(--dx) * var(--dx) * 0.4rem);
+		height: calc(1.05rem - var(--dx) * var(--dx) * 0.4rem);
 		border-radius: 50%;
 		background: var(--dot);
-		rotate: var(--turn);
-		scale: 0.4;
-		transition: scale 0.22s cubic-bezier(0.5, 0, 0.75, 0);
+		/* Its base is the end towards the middle. */
+		transform-origin: calc(50% - var(--dx) * 50%) calc(50% - var(--dy) * 50%);
+		position: relative;
+		scale: 0;
+		transition: scale 0.2s cubic-bezier(0.5, 0, 0.75, 0);
 	}
 	.paint[data-open] .paint-dot {
 		scale: 0.75;
 	}
-	.paint[data-open] .paint-choices {
+	.paint[data-open] .paint-choices,
+	.paint[data-falling] .paint-choices {
 		visibility: visible;
 		transition: none;
 	}
-	.paint[data-open] .paint-choices button {
-		translate: calc(-50% + var(--dx) * var(--reach)) calc(-50% + var(--dy) * var(--reach));
-		transition: translate 0.34s cubic-bezier(0.25, 1.2, 0.5, 1);
-	}
+	/*
+	 * Growing is an animation, one petal after another, so the wait between them belongs to the
+	 * opening alone: under the mouse, each grows and settles back at once.
+	 */
 	.paint[data-open] .paint-choices span {
 		scale: 1;
-		transition: scale 0.34s cubic-bezier(0.25, 1.2, 0.5, 1);
+		transition: scale 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
+		animation: petal-grow 0.38s cubic-bezier(0.3, 1.35, 0.5, 1) backwards;
+	}
+	.paint[data-open] .paint-choices button:nth-child(2) span {
+		animation-delay: 0.05s;
+	}
+	.paint[data-open] .paint-choices button:nth-child(3) span {
+		animation-delay: 0.1s;
+	}
+	.paint[data-open] .paint-choices button:nth-child(4) span {
+		animation-delay: 0.15s;
+	}
+	@keyframes petal-grow {
+		from {
+			scale: 0;
+		}
 	}
 	.paint[data-open] .paint-choices button:hover span {
-		scale: 1.2;
-		transition-duration: 0.2s;
+		scale: 1.15;
+	}
+	/* The droplets a petal leaves as it pops (their places are set by the script). */
+	.paint-choices span::after {
+		content: '';
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: 2px;
+		height: 2px;
+		margin: -1px;
+		border-radius: 50%;
+		opacity: 0;
+	}
+	/* Popping: at the size each was (set by the script), and out of reach of the mouse. */
+	.paint[data-falling]:not([data-open]) .paint-choices span {
+		transition: none;
+	}
+	.paint[data-falling]:not([data-open]) .paint-choices button {
+		pointer-events: none;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.paint-dot,
 		.paint-choices,
-		.paint-choices button,
 		.paint-choices span,
-		.paint[data-open] .paint-choices button,
 		.paint[data-open] .paint-choices span {
 			transition: none;
+			animation: none;
 		}
 	}
 
@@ -661,6 +779,14 @@ const inWork = path.startsWith('/work');
 		}
 		.directory a[aria-current='page'] .arrow .fill {
 			opacity: 1;
+		}
+		/*
+		 * Only the links to pages have a mark, and only where a page is current: no space is kept
+		 * for one in front of "contact", or anywhere on the "not found" page, so the gaps match.
+		 */
+		.directory button .arrow,
+		.directory ul:not(:has(a[aria-current='page'])) .arrow {
+			display: none;
 		}
 		/* Pause, on the other page's link. Not where no page is current, as on the "not found" page. */
 		.directory ul:has(a[aria-current='page']) a:not([aria-current='page']) .arrow {

@@ -99,3 +99,31 @@ document.addEventListener('astro:page-load', () => {
 	if (!video || !canvas || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 	track(video, canvas);
 });
+
+/*
+ * Leaving the home page: the static (these lines and the film grain) fades out at once, and
+ * the page change waits for it, so none of it is caught in the picture of the old page that
+ * the transition moves.
+ */
+const QUIET = 300; // the longest the page change waits for it
+document.addEventListener('astro:before-preparation', (event) => {
+	const hero = document.querySelector<HTMLElement>('.hero');
+	if (!hero?.querySelector('[data-tracking]') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+	hero.setAttribute('data-quiet', '');
+	// Done when the fades are: the canvas's own and the grain's (the hero's ::after).
+	const faded = new Promise<void>((done) =>
+		requestAnimationFrame(() => {
+			const fades = document
+				.getAnimations()
+				.filter((a) => {
+					const target = (a.effect as KeyframeEffect | null)?.target;
+					return target === hero || (target instanceof Element && hero.contains(target));
+				})
+				.filter((a) => (a as CSSTransition).transitionProperty === 'opacity');
+			Promise.all(fades.map((a) => a.finished.catch(() => {}))).then(() => done());
+		}),
+	);
+	const load = event.loader;
+	event.loader = () =>
+		Promise.all([load(), Promise.race([faded, new Promise((done) => setTimeout(done, QUIET))])]).then(() => {});
+});

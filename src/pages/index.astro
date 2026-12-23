@@ -259,6 +259,15 @@ import '@fontsource/vt323/latin-400.css';
 		pointer-events: none;
 		animation: grain 0.9s steps(1) infinite;
 	}
+	/* Leaving the page: the static fades out first (see tracking.ts). */
+	canvas,
+	.hero::after {
+		transition: opacity 0.13s ease-out;
+	}
+	.hero[data-quiet] canvas,
+	.hero[data-quiet]::after {
+		opacity: 0;
+	}
 	@keyframes grain {
 		0% {
 			translate: 0 0;

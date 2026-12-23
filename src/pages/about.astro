@@ -536,7 +536,8 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 		flex-wrap: wrap;
 		justify-content: center;
 		gap: 0.25rem clamp(0.5rem, 4cqi, 1.5rem);
-		font-size: clamp(1.4375rem, 6.7cqi, 1.75rem);
+		/* Below the bar's links, above the section headings: the same size as the work page's media. */
+		font-size: clamp(1.4375rem, 6.7cqi, 1.5rem);
 	}
 	.tab-row button {
 		padding: 0.4rem 0;
@@ -967,11 +968,12 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 	}
 	/* With room, an exhibition takes a single line: year, title, place. */
 	@container (min-width: 68rem) {
-		/* One width for every year, so the sections line up, and room for "2021–2023" on one line. */
+		/*
+		 * One width for every year, so the sections line up, and room for "2021–2023" on one line.
+		 * A touch smaller, every entry alike, so the one-line ones fit.
+		 */
 		li {
 			grid-template-columns: 5.25rem minmax(0, 1fr);
-		}
-		.row {
 			font-size: 0.9375rem;
 		}
 		.row > div {

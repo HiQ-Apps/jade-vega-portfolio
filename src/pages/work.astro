@@ -428,7 +428,7 @@ const schema = [
 
 		const viewer = reel.querySelector<HTMLElement>('.viewer')!;
 		const strip = reel.querySelector<HTMLElement>('.strip')!;
-		// The bar's height, for the fade and outlines behind it in the grid view.
+		// The bar's height, for the outlines behind it in the grid view.
 		new ResizeObserver(() => reel.style.setProperty('--bar-h', `${viewer.offsetHeight}px`)).observe(viewer);
 		/*
 		 * The outlines round the bar's words and icons in the grid view: a silent copy of the bar,
@@ -1306,8 +1306,8 @@ const schema = [
 		background: none;
 	}
 	/*
-	 * Lifted out of the page while the pieces travel between views, and solid only for that trip,
-	 * so they pass under it, not over or through it.
+	 * Lifted out of the page while the pieces travel between views, so they pass under it, not
+	 * over it. Still see-through on the way, as it is everywhere else: no box behind the words.
 	 */
 	/* The switch carries on moving as it is, rather than being crossfaded with a picture of itself. */
 	:global(html.view-shift) .viewer:not(.viewer-outline) .views {
@@ -1319,7 +1319,7 @@ const schema = [
 	:global(::view-transition-new(work-views)) {
 		animation: none;
 	}
-	/* Over the media's solid backing, which would otherwise hide it for the trip. */
+	/* Over the media's names, as it is on the page. */
 	:global(html.view-shift::view-transition-group(work-views)) {
 		z-index: 3;
 	}
@@ -1348,7 +1348,6 @@ const schema = [
 	}
 	:global(html.view-shift) .media {
 		view-transition-name: work-media;
-		background: var(--bg);
 	}
 	.media button {
 		flex: none;
@@ -2028,7 +2027,8 @@ const schema = [
 	}
 	.grid h2 {
 		margin-bottom: 0.75rem;
-		font-size: 1.5rem;
+		/* The size of a section heading on the about page, below the media names above it. */
+		font-size: 1.375rem;
 		color: var(--strong);
 	}
 	.grid ul {
@@ -2211,32 +2211,11 @@ const schema = [
 		}
 	}
 	/*
-	 * Tablets: the pieces pass under the bar. A soft black fade, on a layer of its own just
-	 * behind the bar, dims them as they go, deepest behind the words and thinning out below.
-	 * Over it the bar reads like the names beside the list's strip, an x-ray: the words show
-	 * whatever is under them with its colours inverted. (The fade has to sit outside the bar,
-	 * or the inversion would cancel it.) --bar-h is the bar's height, kept by the script.
+	 * Tablets: the pieces pass under the bar, which is see-through: it reads like the names
+	 * beside the list's strip, an x-ray, the words showing whatever is under them with its
+	 * colours inverted. --bar-h is the bar's height, kept by the script.
 	 */
 	@media (min-width: 48rem) and (max-width: 69.99rem) {
-		.reel[data-view='grid']::before {
-			--fade-h: calc(var(--bar-h, 6rem) + 1.75rem);
-			content: '';
-			position: sticky;
-			z-index: 1;
-			top: var(--header-h);
-			display: block;
-			height: var(--fade-h);
-			/* Takes up no room: the bar starts where it does. */
-			margin-bottom: calc(-1 * var(--fade-h));
-			background: linear-gradient(
-				to bottom,
-				rgb(0 0 0 / 0.7) 0%,
-				rgb(0 0 0 / 0.62) 55%,
-				rgb(0 0 0 / 0.28) 78%,
-				rgb(0 0 0 / 0) 100%
-			);
-			pointer-events: none;
-		}
 		.reel[data-view='grid'] .viewer:not(.viewer-outline) {
 			mix-blend-mode: difference;
 		}
@@ -2334,11 +2313,11 @@ const schema = [
 			gap: clamp(0.9rem, 2vw, 1.25rem);
 		}
 		/*
-		 * As large as the row beside the strip can hold, growing with the screen, and the same in
-		 * both views, so the names never change size as the view changes.
+		 * Growing with the screen up to the size of the about page's tabs, below the bar's links,
+		 * and the same in both views, so the names never change size as the view changes.
 		 */
 		.media-list button {
-			font-size: clamp(1.375rem, 3vw - 1px, 2rem);
+			font-size: clamp(1.375rem, 3vw - 1px, 1.5rem);
 		}
 		.grid section {
 			scroll-margin-top: calc(var(--header-h) + 6.5rem);
