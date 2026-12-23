@@ -560,6 +560,17 @@ html.hero-shift.from-inside::view-transition-group(paint-dot) {
 	html.page-shift:not(.menu-shut)::view-transition-new(site-header) {
 		animation: none;
 	}
+	/* The links too: the paint flows from the old page's link to the new one's in the new bar itself (navflow.ts). */
+	html.page-shift:not(.menu-shut)::view-transition-old(nav-work),
+	html.page-shift:not(.menu-shut)::view-transition-old(nav-about),
+	html.page-shift:not(.menu-shut)::view-transition-old(nav-contact) {
+		display: none;
+	}
+	html.page-shift:not(.menu-shut)::view-transition-new(nav-work),
+	html.page-shift:not(.menu-shut)::view-transition-new(nav-about),
+	html.page-shift:not(.menu-shut)::view-transition-new(nav-contact) {
+		animation: none;
+	}
 	html.page-shift::view-transition-group(*.shift),
 	html.page-shift::view-transition-group(page-content) {
 		z-index: 1;

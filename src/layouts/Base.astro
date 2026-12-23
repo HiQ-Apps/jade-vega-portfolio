@@ -226,6 +226,7 @@ const inWork = path.startsWith('/work');
 	import '../scripts/underline';
 	import '../scripts/cut';
 	import '../scripts/burst';
+	import '../scripts/navflow';
 
 	// The hamburger menu on phones and tablets.
 	document.addEventListener('astro:page-load', () => {
@@ -631,6 +632,70 @@ const inWork = path.startsWith('/work');
 		list-style: none;
 		margin: 0;
 		padding: 0;
+	}
+	/*
+	 * The links' letters are cut out of a white strip with a pool of the paint in it, which fills
+	 * the link of the page you are on and moves along the row to the next one as the page changes
+	 * (navflow.ts), as on the work and about pages. --ripple is how far the wavy edges reach,
+	 * nothing at rest, and --flow runs the waves up one side and down the other. The two wave
+	 * pictures cannot read --paint, so each colour's pair is written out.
+	 */
+	@property --ripple {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@property --flow {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@property --pink-from {
+		syntax: '<length-percentage>';
+		inherits: false;
+		initial-value: 0%;
+	}
+	@property --pink-to {
+		syntax: '<length-percentage>';
+		inherits: false;
+		initial-value: 0%;
+	}
+	.directory [data-shift] {
+		--wave-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23f483e0' d='M0 0H50C110 17 110 33 50 50S-10 83 50 100H0Z'/%3E%3C/svg%3E");
+		--wave-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23f483e0' d='M100 0H50C110 17 110 33 50 50S-10 83 50 100H100Z'/%3E%3C/svg%3E");
+	}
+	:global(:root[data-paint='lilac']) .directory [data-shift] {
+		--wave-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23cbbaf7' d='M0 0H50C110 17 110 33 50 50S-10 83 50 100H0Z'/%3E%3C/svg%3E");
+		--wave-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23cbbaf7' d='M100 0H50C110 17 110 33 50 50S-10 83 50 100H100Z'/%3E%3C/svg%3E");
+	}
+	:global(:root[data-paint='mist']) .directory [data-shift] {
+		--wave-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23a6d8ea' d='M0 0H50C110 17 110 33 50 50S-10 83 50 100H0Z'/%3E%3C/svg%3E");
+		--wave-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23a6d8ea' d='M100 0H50C110 17 110 33 50 50S-10 83 50 100H100Z'/%3E%3C/svg%3E");
+	}
+	:global(:root[data-paint='white']) .directory [data-shift] {
+		--wave-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23ffffff' d='M0 0H50C110 17 110 33 50 50S-10 83 50 100H0Z'/%3E%3C/svg%3E");
+		--wave-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23ffffff' d='M100 0H50C110 17 110 33 50 50S-10 83 50 100H100Z'/%3E%3C/svg%3E");
+	}
+	.directory [data-shift] {
+		background:
+			var(--wave-left)
+				calc(var(--pink-to) - 1px) var(--flow) / var(--ripple) 0.9em repeat-y,
+			var(--wave-right)
+				calc(var(--pink-from) - var(--ripple) + 1px) calc(-1 * var(--flow)) / var(--ripple) 0.9em repeat-y,
+			linear-gradient(
+				to right,
+				transparent var(--pink-from),
+				var(--paint) var(--pink-from) var(--pink-to),
+				transparent var(--pink-to)
+			),
+			var(--strong);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+	.directory a:hover [data-shift],
+	.directory a[aria-current='page'] [data-shift] {
+		--pink-to: 100%;
 	}
 	.directory :is(a, button) {
 		display: inline-flex;
