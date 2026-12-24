@@ -367,14 +367,14 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 			 */
 			const within = (tab: HTMLElement) => {
 				const [box, frame] = [tab.getBoundingClientRect(), scene.getBoundingClientRect()];
-				return { x: box.left - frame.left, y: box.top - frame.top, wide: box.width };
+				return { x: box.left - frame.left, y: box.top - frame.top };
 			};
 			const seen = new Map(
 				tabs.map((tab) => {
 					const style = getComputedStyle(pulls.get(tab)!);
 					return [
 						tab,
-						{ ...within(tab), left: tab.offsetLeft, top: tab.offsetTop, opacity: parseFloat(style.opacity), pen: penOf(pulls.get(tab)!), paint: [style.getPropertyValue('--pink-from'), style.getPropertyValue('--pink-to')] },
+						{ ...within(tab), size: getComputedStyle(tab).fontSize, left: tab.offsetLeft, top: tab.offsetTop, opacity: parseFloat(style.opacity), pen: penOf(pulls.get(tab)!), paint: [style.getPropertyValue('--pink-from'), style.getPropertyValue('--pink-to')] },
 					];
 				}),
 			);
@@ -398,7 +398,15 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 				// Its place has not changed: whatever it was doing, it goes on doing.
 				if (tab.offsetLeft === was.left && tab.offsetTop === was.top) return;
 				acts.get(tab)?.forEach((animation) => animation.cancel());
+				/*
+				 * Until it has faded out it keeps the very size it had: the heading is larger than the
+				 * names beside her, and letters set at one size and scaled to the other are not quite
+				 * the same letters, so the word shimmered the moment it was chosen.
+				 */
+				const size = getComputedStyle(tab).fontSize;
+				tab.style.fontSize = was.size;
 				const to = within(tab);
+				tab.style.fontSize = '';
 				const [dx, dy] = [was.x - to.x, was.y - to.y];
 				const pull = pulls.get(tab)!;
 				// Sent back to where it is still seen (it had not left yet): it only finishes showing there.
@@ -411,8 +419,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 					return;
 				}
 				// It fades out where it was and back in where it now belongs, rather than travelling between the two.
-				// At the size it was, too: the heading is larger than the names beside her.
-				const there = `translate(${dx}px, ${dy}px) scale(${to.wide ? was.wide / to.wide : 1})`;
+				const there = `translate(${dx}px, ${dy}px)`;
 				/*
 				 * Then it is written out there, a letter at a time (draw.ts): the heading in the paint's
 				 * colour, the one going back beside her in white. They are the word's own letters, in
@@ -455,9 +462,9 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 					),
 					tab.animate(
 						[
-							{ transform: there, transformOrigin: '0 0', ...page, offset: 0, easing: 'step-end' },
-							{ transform: 'translate(0, 0)', ...page, offset: turn / whole },
-							{ transform: 'translate(0, 0)', ...page, offset: 1 },
+							{ transform: there, fontSize: was.size, ...page, offset: 0, easing: 'step-end' },
+							{ transform: 'translate(0, 0)', fontSize: size, ...page, offset: turn / whole },
+							{ transform: 'translate(0, 0)', fontSize: size, ...page, offset: 1 },
 						],
 						{ duration: whole },
 					),
@@ -1151,6 +1158,17 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 			left: calc(100% + var(--pad));
 			/* Larger than the names beside her, by the stage's width; less on a low screen, where it must leave room for the text. */
 			font-size: clamp(3.25rem, min(15cqi, 12svh), 6.75rem);
+		}
+		/*
+		 * Leaving for the work page (motion.ts), it is the text's heading and goes with the text,
+		 * as a part of its own. Left in the row with the other names, it crossed the whole screen
+		 * the other way to get off it, flashing by over where she had stood.
+		 */
+		@media (prefers-reduced-motion: no-preference) {
+			:global(html.page-shift:not(.burst)) .about:not([data-closed]) .word[aria-selected='true'] {
+				view-transition-name: shift-heading;
+				view-transition-class: shift;
+			}
 		}
 		/* The text starts below that name. */
 		.text {

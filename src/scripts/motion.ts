@@ -195,28 +195,41 @@ const PARTS: [string, string][] = [
 	['.about .text', 'shift-text'],
 	['.about .tab-row', 'shift-tabs'],
 	['.about .portrait', 'shift-portrait'],
+	// The chosen name, where it stands over the text as its heading (about.astro names it there).
+	['.about .word[aria-selected="true"]', 'shift-heading'],
 ];
-type Part = { name: string; box: DOMRect };
+// around: what its way off is judged by, where that is more than the part itself.
+type Part = { name: string; box: DOMRect; around?: DOMRect };
 /** Where each part on the page is now, if it is showing. */
 const measure = (shown = false): Part[] =>
 	PARTS.flatMap(([selector, name]) => {
 		const element = document.querySelector<HTMLElement>(selector);
 		let box = element?.getBoundingClientRect();
-		// The names lie outside their row's own box, the chosen one far outside it, over the text:
-		// the row has to go far enough to take every one of them off the screen.
+		// Only a part while it is named as one: beside her, the chosen name is one of the row.
+		if (element && name === 'shift-heading' && getComputedStyle(element).viewTransitionName !== name) return [];
+		// The names lie outside their row's own box: the row has to go far enough to take every
+		// one of them off the screen. Not the heading, which leaves by itself.
+		// They still leave by the edge all three of them together are nearest, whichever is the heading.
+		let around: DOMRect | undefined;
 		if (box && name === 'shift-tabs') {
-			const all = [box, ...[...element!.children].map((child) => child.getBoundingClientRect())];
-			const [left, top] = [Math.min(...all.map((b) => b.left)), Math.min(...all.map((b) => b.top))];
-			box = new DOMRect(left, top, Math.max(...all.map((b) => b.right)) - left, Math.max(...all.map((b) => b.bottom)) - top);
+			const row = box;
+			const over = (names: Element[]) => {
+				const all = [row, ...names.map((child) => child.getBoundingClientRect())];
+				const [left, top] = [Math.min(...all.map((b) => b.left)), Math.min(...all.map((b) => b.top))];
+				return new DOMRect(left, top, Math.max(...all.map((b) => b.right)) - left, Math.max(...all.map((b) => b.bottom)) - top);
+			};
+			const names = [...element!.children];
+			around = over(names);
+			box = over(names.filter((child) => getComputedStyle(child).viewTransitionName === 'none'));
 		}
-		return element && box?.width && element.checkVisibility({ opacityProperty: shown }) ? [{ name, box }] : [];
+		return element && box?.width && element.checkVisibility({ opacityProperty: shown }) ? [{ name, box, around }] : [];
 	});
 /** How far a part must move to be all the way off the screen, through the edge nearest its middle. */
-const away = ({ box }: Part) => {
+const away = ({ box, around = box }: Part) => {
 	const [width, height] = [innerWidth, innerHeight];
 	// Judged by the part of it on the screen: a long grid runs far below.
-	const x = (Math.max(box.left, 0) + Math.min(box.right, width)) / 2;
-	const y = (Math.max(box.top, 0) + Math.min(box.bottom, height)) / 2;
+	const x = (Math.max(around.left, 0) + Math.min(around.right, width)) / 2;
+	const y = (Math.max(around.top, 0) + Math.min(around.bottom, height)) / 2;
 	const edges = [
 		// Gaps as shares of the screen's width or height, so a tall phone screen still counts
 		// its top as near.
@@ -227,6 +240,18 @@ const away = ({ box }: Part) => {
 	];
 	const [dx, dy] = edges.reduce((a, b) => (b.gap < a.gap ? b : a)).move;
 	return `${dx}px ${dy}px`;
+};
+/**
+ * Each part with the one it follows and its turn in the order. The heading over the text is part
+ * of the text in all but name: it goes the way the text goes, at the same moment.
+ */
+const led = (parts: Part[]) => {
+	const text = parts.find((part) => part.name === 'shift-text');
+	const rest = parts.filter((part) => part.name !== 'shift-heading');
+	return parts.map((part) => {
+		const guide = part.name === 'shift-heading' && text ? text : part;
+		return { part, guide, turn: Math.max(0, rest.indexOf(guide)) };
+	});
 };
 
 document.addEventListener('astro:before-preparation', (event) => {
@@ -260,14 +285,14 @@ document.addEventListener('astro:before-swap', (event) => {
 
 			// The old page goes first, all of it. Her portrait fades away quickly; the rest slides off.
 			let cleared = 0;
-			leaving.forEach((part, i) => {
+			led(leaving).forEach(({ part, guide, turn }) => {
 				const portrait = part.name === 'shift-portrait';
-				const delay = i * 50;
+				const delay = turn * 50;
 				const duration = portrait ? 200 : 420;
 				cleared = Math.max(cleared, delay + duration);
 				if (portrait) play(`old(${part.name})`, { opacity: [1, 0] }, { duration, delay, easing: 'ease-in' });
 				else
-					play(`old(${part.name})`, { translate: ['0px 0px', away(part)] }, {
+					play(`old(${part.name})`, { translate: ['0px 0px', away(guide)] }, {
 						duration,
 						delay,
 						easing: 'cubic-bezier(0.55, 0, 0.8, 0.4)',
@@ -283,12 +308,12 @@ document.addEventListener('astro:before-swap', (event) => {
 			// slide in: it fades in where it stands. The rest come in the other way round from how
 			// the old page left: the last to leave, the first to arrive.
 			play('new(page-content)', { opacity: [0, 1] }, { duration: 300, delay: fading, easing: 'ease-out' });
-			arriving.reverse().forEach((part, i) => {
+			led(arriving.reverse()).forEach(({ part, guide, turn }) => {
 				if (part.name === 'shift-portrait')
 					return play(`new(${part.name})`, { opacity: [0, 1] }, { duration: 700, delay: fading, easing: 'ease-out' });
-				play(`new(${part.name})`, { translate: [away(part), '0px 0px'] }, {
+				play(`new(${part.name})`, { translate: [away(guide), '0px 0px'] }, {
 					duration: 600,
-					delay: landing + i * 60,
+					delay: landing + turn * 60,
 					easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
 				});
 			});
