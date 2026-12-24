@@ -15,6 +15,7 @@ const PARTS = [
 	'.reel .viewer:not(.viewer-outline)',
 	'.about .text',
 	'.about .photo',
+	'.about .tab-row',
 	'.lost .screen',
 	'.lost .osd',
 	'.lost .note',

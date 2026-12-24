@@ -26,7 +26,7 @@ export type Frame = {
 };
 
 export const INSET = 0.42; // how far in from the rim the splash's edge can come, at most
-const SHADOW = 6; // css px the shadow round her letters reaches into the paint
+const SHADOW = 11; // css px the shadow round her letters reaches into the paint: wide and faint, not a dark rim
 const MAX_WAVES = 7;
 const MAX_DROPS = 10;
 
@@ -58,7 +58,7 @@ uniform float uLetters;
 uniform float uFill;
 uniform vec2 uText;
 uniform float uShadow;
-#define SHADE 1.0
+#define SHADE 0.5
 uniform sampler2D uName;
 uniform vec4 uBox;
 out vec4 colour;
@@ -147,7 +147,7 @@ void main() {
 			float level = mix(uText.y + 2.0, uText.x - 2.0, uFill);
 			float surface = 1.4 * sin(p.x * 0.07 + uTime * 0.0023) + 0.8 * sin(p.x * 0.19 - uTime * 0.0031);
 			float filled = clamp((p.y - level + surface * min(uFill, 1.0 - uFill) * 4.0) * uDpr + 0.5, 0.0, 1.0);
-			a = mix(a, mix(1.0, filled, a), ink) * (1.0 - shade * clamp((p.y - level) / 8.0 + 0.5, 0.0, 1.0) * smoothstep(0.08, 0.35, uFill) * a);
+			a = mix(a, mix(1.0, filled, a), ink) * (1.0 - shade * smoothstep(-14.0, 14.0, p.y - level + surface * 2.0) * smoothstep(0.04, 0.6, uFill) * a);
 		}
 	}
 	a *= uAlpha;

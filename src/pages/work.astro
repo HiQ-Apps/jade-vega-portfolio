@@ -1360,9 +1360,11 @@ const schema = [
 		border: 0;
 		background: none;
 		font-family: var(--display);
-		font-size: 1.5rem;
+		font-size: 1.625rem;
 		line-height: 1;
-		letter-spacing: 0.06em;
+		letter-spacing: 0.03em;
+		/* "visual diaries", the longest, stays on one line in its column. */
+		white-space: nowrap;
 		color: var(--strong);
 		cursor: pointer;
 	}
@@ -1949,9 +1951,13 @@ const schema = [
 		.stage {
 			margin-right: var(--gutter);
 		}
+		/*
+		 * Short of the strip by as much as the piece above is: the current frame is pulled out of
+		 * the strip towards the text, with its mark beside it, and a full line would run under it.
+		 */
 		.statement {
 			display: block;
-			margin-top: 0.5rem;
+			margin: 0.5rem calc(var(--gutter) + 2.75rem) 0 0;
 		}
 		.strip {
 			grid-area: 1 / 1;
@@ -1986,19 +1992,15 @@ const schema = [
 			z-index: 1;
 			margin: 0 0 2px;
 			padding: 0.6rem 0;
-			/* See-through: the frames show behind the name as they scroll under it. */
-			background: none;
+			/* Solid, the page's own black: the frames go under the name as they scroll up, never through its letters. */
+			background: #000;
 			pointer-events: none;
 			font-size: 1.25rem;
-			/* A touch heavier, so there is a little more letter for the picture to show through. */
-			-webkit-text-stroke: 0.02em #fff;
 			line-height: 1;
 			letter-spacing: 0.06em;
 			white-space: nowrap;
 			text-align: right;
-			/* Like an x-ray: white on the black page, and over a picture the letters show it with its colours inverted. */
 			color: #fff;
-			mix-blend-mode: difference;
 		}
 	}
 
@@ -2112,8 +2114,8 @@ const schema = [
 		border: 0;
 		padding: 0.25rem;
 		font-family: var(--display);
-		font-size: 1.25rem;
-		letter-spacing: 0.08em;
+		font-size: 1.5rem;
+		letter-spacing: 0.06em;
 		color: var(--strong);
 		cursor: pointer;
 	}
@@ -2250,7 +2252,7 @@ const schema = [
 	@media (min-width: 70rem) {
 		.reel[data-view='grid'] {
 			display: grid;
-			grid-template-columns: 8.75rem minmax(0, 1fr);
+			grid-template-columns: 9.5rem minmax(0, 1fr);
 			column-gap: clamp(2rem, 4vw, 4rem);
 		}
 		.reel[data-view='grid'] .viewer {
@@ -2358,7 +2360,7 @@ const schema = [
 			 * the background never shows right beside the media when the mouse circle is over them.
 			 */
 			left: calc(-1 * var(--gutter));
-			width: calc(var(--gutter) + 8.75rem + clamp(2rem, 4vw, 4rem));
+			width: calc(var(--gutter) + 9.5rem + clamp(2rem, 4vw, 4rem));
 			margin-block: -3rem -1.5rem;
 			padding: 3rem clamp(2rem, 4vw, 4rem) 1.5rem var(--gutter);
 			display: block;
@@ -2376,7 +2378,7 @@ const schema = [
 		figure {
 			display: grid;
 			/* The width of the list of media, so the piece is centred between its words and the strip. */
-			grid-template-columns: 8.75rem minmax(0, 1fr);
+			grid-template-columns: 9.5rem minmax(0, 1fr);
 			gap: 0;
 		}
 		/*

@@ -201,7 +201,14 @@ type Part = { name: string; box: DOMRect };
 const measure = (shown = false): Part[] =>
 	PARTS.flatMap(([selector, name]) => {
 		const element = document.querySelector<HTMLElement>(selector);
-		const box = element?.getBoundingClientRect();
+		let box = element?.getBoundingClientRect();
+		// The names lie outside their row's own box, the chosen one far outside it, over the text:
+		// the row has to go far enough to take every one of them off the screen.
+		if (box && name === 'shift-tabs') {
+			const all = [box, ...[...element!.children].map((child) => child.getBoundingClientRect())];
+			const [left, top] = [Math.min(...all.map((b) => b.left)), Math.min(...all.map((b) => b.top))];
+			box = new DOMRect(left, top, Math.max(...all.map((b) => b.right)) - left, Math.max(...all.map((b) => b.bottom)) - top);
+		}
 		return element && box?.width && element.checkVisibility({ opacityProperty: shown }) ? [{ name, box }] : [];
 	});
 /** How far a part must move to be all the way off the screen, through the edge nearest its middle. */
@@ -276,12 +283,6 @@ document.addEventListener('astro:before-swap', (event) => {
 			// slide in: it fades in where it stands. The rest come in the other way round from how
 			// the old page left: the last to leave, the first to arrive.
 			play('new(page-content)', { opacity: [0, 1] }, { duration: 300, delay: fading, easing: 'ease-out' });
-			// The about page's line down the portrait starts as the portrait starts to fade in.
-			document
-				.querySelector('.about .photo')
-				?.getAnimations({ subtree: true })
-				.filter((animation) => (animation as CSSAnimation).animationName === 'rule-down')
-				.forEach((animation) => animation.effect?.updateTiming({ delay: fading + Number(animation.currentTime ?? 0) }));
 			arriving.reverse().forEach((part, i) => {
 				if (part.name === 'shift-portrait')
 					return play(`new(${part.name})`, { opacity: [0, 1] }, { duration: 700, delay: fading, easing: 'ease-out' });

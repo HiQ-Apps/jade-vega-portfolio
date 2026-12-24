@@ -101,11 +101,21 @@ async function cut(href: string) {
 window.addEventListener(
 	'click',
 	(event) => {
-		if (!current || event.button !== 0 || event.target !== root) return;
+		if (event.button !== 0 || event.target !== root) return;
 		const el = hit(event.clientX, event.clientY);
 		if (!el) return;
 		event.preventDefault();
 		event.stopPropagation();
+		/*
+		 * The pictures are up but the next page is not in yet (it is still being fetched, or the
+		 * browser is still taking its pictures): nothing is playing to cut, so the click simply
+		 * goes where it says, in place of the change that was about to start.
+		 */
+		if (!current) {
+			if (!(el instanceof HTMLAnchorElement)) return el.click();
+			if (new URL(el.href).pathname !== location.pathname || !cutting) navigate(el.href);
+			return;
+		}
 		if (el instanceof HTMLAnchorElement) {
 			const to = new URL(el.href);
 			// Mid-cut, the click only changes where the cut ends up.

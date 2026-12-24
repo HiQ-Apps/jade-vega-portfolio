@@ -115,7 +115,8 @@ const inWork = path.startsWith('/work');
 					  * flower: her three colours and white slide out from under it as four petals, the dot
 					  * staying on as its middle.
 					  */}
-					<div class="paint">
+					{/* The whole flower leans toward the mouse as it comes near (magnet.ts), petals and all, so they stay round their middle. */}
+					<div class="paint" data-magnet data-magnet-reach="80" data-magnet-limit="10">
 						<button class="paint-toggle" type="button" aria-expanded="false" aria-controls="paint-choices">
 							<span class="visually-hidden">Paint colour</span>
 							<span class="paint-dot" aria-hidden="true" />
@@ -454,7 +455,7 @@ const inWork = path.startsWith('/work');
 
 	.wordmark {
 		font-family: var(--display);
-		font-size: clamp(1.625rem, 6vw, 2.125rem);
+		font-size: clamp(1.875rem, 6.5vw, 2.625rem);
 		white-space: nowrap;
 		/* Same spacing and line height as .name on the home page: the page transition swaps one
 		   for the other, and any difference in proportions shows as the name changing size. */
@@ -773,7 +774,7 @@ const inWork = path.startsWith('/work');
 		}
 		/* Smaller than the name above them, as in the bar on wider screens. */
 		.directory :is(a, button) {
-			font-size: 1.375rem;
+			font-size: 1.625rem;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
@@ -795,7 +796,7 @@ const inWork = path.startsWith('/work');
 		}
 		/* A little smaller on narrow tablets, so the links fit beside the name. */
 		.directory :is(a, button) {
-			font-size: clamp(1.375rem, 3.2vw, 1.75rem);
+			font-size: clamp(1.5rem, 3.6vw, 2rem);
 		}
 		/*
 		 * The play triangle from the home page's tape readout marks the page you are on, and the
@@ -813,6 +814,9 @@ const inWork = path.startsWith('/work');
 			width: 0.5rem;
 			height: 0.75rem;
 			margin-right: 0.5rem;
+			/* Level with the middle of the small letters beside it, which sit low in the line. */
+			position: relative;
+			top: 0.11em;
 			overflow: visible;
 			fill: none;
 			stroke: currentColor;
@@ -871,34 +875,35 @@ const inWork = path.startsWith('/work');
 		 * Between the bar's pages: the two marks turn into each other where they stand. On the page being opened,
 		 * the right bar tilts over, a new leg rises to meet it, and the triangle fills with pink.
 		 * On the page being left (data-left, set by motion.ts), the pink drains, a leg draws back, and the tilted one stands up
-		 * again as the second bar.
+		 * again as the second bar. They start at the click, on the bar that was clicked (.nav-moving,
+		 * navflow.ts), and carry on in the new page's bar.
 		 */
 		:global(html.page-shift) .directory a[aria-current='page'] .arrow {
 			view-transition-name: none;
 		}
 		@media (prefers-reduced-motion: no-preference) {
-			:global(html.page-arrived) .directory a[aria-current='page'] .arrow {
+			:global(html:is(.page-arrived, .nav-moving)) .directory a[aria-current='page'] .arrow {
 				animation: mark-pink 0.25s 0.6s ease-out backwards;
 			}
-			:global(html.page-arrived) .directory a[aria-current='page'] .arrow .right {
+			:global(html:is(.page-arrived, .nav-moving)) .directory a[aria-current='page'] .arrow .right {
 				animation: mark-tilt 0.32s 0.1s cubic-bezier(0.5, 0, 0.2, 1) backwards;
 			}
-			:global(html.page-arrived) .directory a[aria-current='page'] .arrow .leg {
+			:global(html:is(.page-arrived, .nav-moving)) .directory a[aria-current='page'] .arrow .leg {
 				animation: mark-leg 0.26s 0.34s ease-out backwards;
 			}
-			:global(html.page-arrived) .directory a[aria-current='page'] .arrow .fill {
+			:global(html:is(.page-arrived, .nav-moving)) .directory a[aria-current='page'] .arrow .fill {
 				animation: mark-fill 0.25s 0.6s ease-out backwards;
 			}
-			:global(html.page-arrived) .directory a[data-left] .arrow {
+			:global(html:is(.page-arrived, .nav-moving)) .directory a[data-left] .arrow {
 				animation: mark-pink 0.2s 0.1s ease-in reverse both;
 			}
-			:global(html.page-arrived) .directory a[data-left] .arrow .fill {
+			:global(html:is(.page-arrived, .nav-moving)) .directory a[data-left] .arrow .fill {
 				animation: mark-fill 0.2s 0.1s ease-in reverse both;
 			}
-			:global(html.page-arrived) .directory a[data-left] .arrow .leg {
+			:global(html:is(.page-arrived, .nav-moving)) .directory a[data-left] .arrow .leg {
 				animation: mark-leg 0.22s 0.3s ease-in reverse both;
 			}
-			:global(html.page-arrived) .directory a[data-left] .arrow .right {
+			:global(html:is(.page-arrived, .nav-moving)) .directory a[data-left] .arrow .right {
 				animation: mark-tilt 0.36s 0.48s cubic-bezier(0.5, 0, 0.2, 1) reverse both;
 			}
 		}

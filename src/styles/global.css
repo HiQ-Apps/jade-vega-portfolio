@@ -2,6 +2,7 @@
 @import '@fontsource/courier-prime/latin-400-italic.css';
 @import '@fontsource/courier-prime/latin-700.css';
 @import '@fontsource/pirata-one/latin-400.css';
+@import '@fontsource/cormorant-upright/latin-600.css';
 
 /*
  * Pirata One's capital V reads as a U, which turns her surname into "Uega". This
@@ -39,7 +40,8 @@
 	--placeholder: #171117;
 	--rule: rgb(244 131 224 / 0.35);
 
-	--display: 'Jade Initial', 'Pirata One', 'Courier Prime', serif;
+	/* On trial: a dreamlike upright italic in place of the blackletter ('Jade Initial', 'Pirata One'). */
+	--display: 'Cormorant Upright', 'Courier Prime', serif;
 	/* A typewriter face, after the typed pages in her artist books. */
 	--body: 'Courier Prime', 'Courier New', monospace;
 
