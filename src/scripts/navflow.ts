@@ -18,6 +18,8 @@
  * Only between pages under the bar, and only where the links are in a row: from the home page
  * they are on their way up into the bar, and on phones they are in the menu, which rolls up.
  */
+import { carryLine } from './underline';
+
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const phone = matchMedia('(max-width: 37.49rem)');
 const root = document.documentElement;
@@ -82,13 +84,15 @@ document.addEventListener('astro:before-preparation', (event) => {
 	root.classList.remove('nav-moving');
 	void root.offsetWidth;
 	root.classList.add('nav-moving');
+	// The line is the bar's own through this change, not a picture of it carried across (global.css).
+	root.classList.add('line-slides');
 	moved = { from, to, at: performance.now() };
 	// A page that never comes: the bar goes back to the page it is on.
 	clearTimeout(giveUp);
 	giveUp = window.setTimeout(() => {
 		if (!moved) return;
 		moved = null;
-		root.classList.remove('nav-moving');
+		root.classList.remove('nav-moving', 'line-slides');
 		const here = linkTo(pathOf(new URL(location.href)));
 		document.querySelectorAll('.site-header .directory a').forEach((link) => {
 			link.removeAttribute('data-left');
@@ -108,6 +112,11 @@ document.addEventListener('astro:before-swap', (event) => {
 	moved = null;
 	clearTimeout(giveUp);
 	if (!was) return;
+	// The swap replaces the root's classes.
+	document.addEventListener('astro:after-swap', () => root.classList.add('line-slides'), { once: true });
+	// Whether the change ran to its end or was cut short by the next click.
+	const settle = () => !moved && root.classList.remove('line-slides');
+	event.viewTransition.finished.then(settle, settle);
 	/*
 	 * The new page is in, with its bar's own animations just begun: they carry on from where
 	 * the old bar's had got to. After every other listener has set the new page up.
@@ -124,7 +133,7 @@ document.addEventListener('astro:before-swap', (event) => {
 			marks.forEach((animation) => (animation.currentTime = elapsed));
 			// Only the ones still under way wait. One that has already ended is left ended: paused and
 			// played again it would start over, and the mark would be seen to turn a second time.
-			const waiting = [...flow(was.from, was.to, elapsed), ...marks].filter((animation) => animation.playState !== 'finished');
+			const waiting = [...flow(was.from, was.to, elapsed), ...carryLine(was.from, was.to, elapsed), ...marks].filter((animation) => animation.playState !== 'finished');
 			waiting.forEach((animation) => animation.pause());
 			const carryOn = () => waiting.forEach((animation) => animation.playState === 'paused' && animation.play());
 			event.viewTransition.ready.then(carryOn, carryOn);

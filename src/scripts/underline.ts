@@ -45,6 +45,17 @@ function follow(row: HTMLElement, chosen: string, signal: AbortSignal) {
 			return;
 		}
 		const { x, y, w } = place(row, item);
+		// Still being carried across from the last page (carryLine) when another is chosen: it goes
+		// on from where it has got to. A mere re-measuring leaves it to finish: it ends in place.
+		const carried = slide ? line.getAnimations().filter((animation) => !(animation instanceof CSSTransition)) : [];
+		if (carried.length) {
+			const { translate, width } = getComputedStyle(line);
+			carried.forEach((animation) => animation.cancel());
+			line.style.transition = 'none';
+			line.style.translate = translate;
+			line.style.width = width;
+			line.offsetWidth;
+		}
 		// The first placing, and any change of size, lands at once; only a new choice slides.
 		line.style.transition = slide && shown ? '' : 'none';
 		line.style.translate = `${x}px ${y}px`;
@@ -64,6 +75,28 @@ function follow(row: HTMLElement, chosen: string, signal: AbortSignal) {
 	resize.observe(row);
 	signal.addEventListener('abort', () => resize.disconnect());
 	document.fonts.ready.then(() => !signal.aborted && update(false));
+}
+
+/** The slide's length and pace in the bar, as in global.css. */
+const SLIDE = 380;
+const PACE = 'cubic-bezier(0.5, 0, 0.2, 1)';
+/**
+ * Between pages the bar is a new one, and its line is already under the new link. Where the old
+ * bar's line had begun to slide at the click (navflow.ts), this one takes that slide up from
+ * `elapsed` ms in, so it is one movement from the click to its end.
+ */
+export function carryLine(from: string, to: string, elapsed: number): Animation[] {
+	const row = document.querySelector<HTMLElement>(ROWS[0][0]);
+	const line = row?.querySelector<HTMLElement>(':scope > .chosen-line');
+	const [a, b] = [from, to].map((path) => row?.querySelector<HTMLElement>(`a[href="${CSS.escape(path)}"]`));
+	if (!row || !line || !a || !b || a === b || elapsed >= SLIDE || !a.getClientRects().length || !b.getClientRects().length) return [];
+	const [start, end] = [place(row, a), place(row, b)];
+	const slide = line.animate(
+		{ translate: [`${start.x}px ${start.y}px`, `${end.x}px ${end.y}px`], width: [`${start.w}px`, `${end.w}px`] },
+		{ duration: SLIDE, easing: PACE },
+	);
+	slide.currentTime = elapsed;
+	return [slide];
 }
 
 let leaving: AbortController | null = null;

@@ -867,6 +867,20 @@ html:has(body.has-header) {
 /* Between pages the bar is a new one: the page change slides its line across. */
 .site-header .chosen-line {
 	view-transition-name: chosen-line;
+	/*
+	 * It sets off gently. The screen stands still for a moment just after the click, while the
+	 * browser takes its pictures for the change of page: a line that leapt away at the click was
+	 * caught a few pixels out, held there, and then went on. Now it has barely stirred by then.
+	 */
+	transition-timing-function: cubic-bezier(0.5, 0, 0.2, 1), cubic-bezier(0.5, 0, 0.2, 1), ease;
+}
+/*
+ * Not where the bar answered the click itself (navflow.ts): there the line began to slide at
+ * the click, and the new bar's own line takes that slide up where it had got to (underline.ts).
+ * As a picture it would stop wherever it was caught and set off again from there.
+ */
+html.line-slides .site-header .chosen-line {
+	view-transition-name: none;
 }
 ::view-transition-group(chosen-line) {
 	z-index: 4;
