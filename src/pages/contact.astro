@@ -180,6 +180,12 @@ const schema = [{ '@type': 'ContactPage', name: 'Contact Jade Vega', mainEntity:
 		place-items: center;
 		padding: 1.5rem var(--gutter);
 		color: var(--strong);
+		/*
+		 * Leaving, the lines fly off past the edges of the screen. Unclipped, the ones going down
+		 * made the page taller for that moment, and its scrollbar flashed down the side in the
+		 * paint's colour.
+		 */
+		overflow: clip;
 	}
 	.card {
 		width: min(22rem, 100%);

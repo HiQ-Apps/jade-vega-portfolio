@@ -188,6 +188,14 @@ const linesLeave = () => {
 	// Lines still coming into focus stop where they are, and leave from there.
 	lines.forEach((line) => line.getAnimations().forEach((animation) => animation.pause()));
 	/*
+	 * On their way out the links slide under the pointer, which is still where "back" was
+	 * pressed, and each lit up in the paint's colour as it passed. They no longer answer to it.
+	 * The one under the pointer now keeps its colour until it has slid away, as before.
+	 */
+	contact.querySelectorAll<HTMLElement>('a, button').forEach((link) => {
+		if (!link.matches(':hover')) link.style.pointerEvents = 'none';
+	});
+	/*
 	 * The mouse's circle goes with them. Paint that has flooded the screen draws back into the
 	 * point that was pressed (the link, in the bar) as they go, rather than fading over them;
 	 * just the circle, out of sight under the bar there, simply fades.
