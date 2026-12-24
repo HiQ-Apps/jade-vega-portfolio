@@ -196,7 +196,7 @@ const PARTS: [string, string][] = [
 	['.about .tab-row', 'shift-tabs'],
 	['.about .portrait', 'shift-portrait'],
 	// The chosen name, where it stands over the text as its heading (about.astro names it there).
-	['.about .word[aria-selected="true"]', 'shift-heading'],
+	['.about .word[data-heading]', 'shift-heading'],
 ];
 // around: what its way off is judged by, where that is more than the part itself.
 type Part = { name: string; box: DOMRect; around?: DOMRect };

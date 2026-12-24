@@ -158,7 +158,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 </Base>
 
 <script>
-	import { drawOut, penOf } from '../scripts/draw';
+	import { drawOut } from '../scripts/draw';
 
 	document.addEventListener('astro:page-load', () => {
 		const tabs = [...document.querySelectorAll<HTMLButtonElement>('.about [role="tab"]')];
@@ -355,27 +355,25 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 			];
 		};
 
-		const scene = about.querySelector<HTMLElement>('[data-stage]')!;
-		// What each name is doing now, so a name the next choice does not move is left to finish.
-		const acts = new Map<HTMLButtonElement, Animation[]>();
+		/*
+		 * Beside her, where the chosen name stands over its text as the heading: a name going to or
+		 * from there fades out where it is, and only once it is out of sight is it moved, and then
+		 * written out in its new place (draw.ts). Where it stands is its own (data-heading), set
+		 * in that unseen moment, so nothing has to keep step with anything else for it to be clean.
+		 */
+		type Act = { fade?: Animation; hold?: Animation; back?: Animation; drawing?: Animation };
+		const acts = new Map(tabs.map((tab) => [tab, {} as Act]));
+		/** One flat colour, with none of the paint that runs between the names (travel) seen in it. */
+		const flat = (pull: HTMLElement, from: string, to: string, duration: number, fill: FillMode = 'none') =>
+			pull.animate({ '--pink-from': [from, from], '--pink-to': [to, to], '--ripple': ['0px', '0px'] }, { duration, fill });
 		const open = (chosen: HTMLButtonElement, by = 0) => {
 			const before = tabs.find((tab) => tab.ariaSelected === 'true');
 			if (before === chosen) return;
-			/*
-			 * Each name as it is seen now: where it is, how faded, and how much of it is written.
-			 * A quick second choice carries on from that, rather than putting it back whole first.
-			 */
-			const within = (tab: HTMLElement) => {
-				const [box, frame] = [tab.getBoundingClientRect(), scene.getBoundingClientRect()];
-				return { x: box.left - frame.left, y: box.top - frame.top };
-			};
-			const seen = new Map(
+			// The colour each name is seen in now: it keeps that while it fades out.
+			const paint = new Map(
 				tabs.map((tab) => {
 					const style = getComputedStyle(pulls.get(tab)!);
-					return [
-						tab,
-						{ ...within(tab), size: getComputedStyle(tab).fontSize, left: tab.offsetLeft, top: tab.offsetTop, opacity: parseFloat(style.opacity), pen: penOf(pulls.get(tab)!), paint: [style.getPropertyValue('--pink-from'), style.getPropertyValue('--pink-to')] },
-					];
+					return [tab, [style.getPropertyValue('--pink-from'), style.getPropertyValue('--pink-to')]];
 				}),
 			);
 
@@ -391,84 +389,67 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 			// The first choice opens the page: she and the names move aside (the stage's own transition) for the text.
 			about.removeAttribute('data-closed');
 			roll(panelOf(before ?? chosen), panelOf(chosen), by);
-			if (calm.matches) return;
 
+			const moving = !calm.matches && beside();
 			tabs.forEach((tab) => {
-				const was = seen.get(tab)!;
-				// Its place has not changed: whatever it was doing, it goes on doing.
-				if (tab.offsetLeft === was.left && tab.offsetTop === was.top) return;
-				acts.get(tab)?.forEach((animation) => animation.cancel());
-				/*
-				 * Until it has faded out it keeps the very size it had: the heading is larger than the
-				 * names beside her, and letters set at one size and scaled to the other are not quite
-				 * the same letters, so the word shimmered the moment it was chosen.
-				 */
-				const size = getComputedStyle(tab).fontSize;
-				tab.style.fontSize = was.size;
-				const to = within(tab);
-				tab.style.fontSize = '';
-				const [dx, dy] = [was.x - to.x, was.y - to.y];
 				const pull = pulls.get(tab)!;
-				// Sent back to where it is still seen (it had not left yet): it only finishes showing there.
-				if (Math.abs(dx) < 1 && Math.abs(dy) < 1) {
-					const again = was.pen === undefined ? null : drawOut(pull, 0, was.pen);
-					acts.set(tab, [
-						...(again ? [again.animation] : []),
-						pull.animate({ opacity: [was.opacity, 1] }, { duration: 180, easing: 'ease-out' }),
-					]);
+				const act = acts.get(tab)!;
+				const heading = tab === chosen;
+				const standing = tab.hasAttribute('data-heading');
+				// Where the names stay where they are (phones), or for less motion: it is simply so.
+				if (!moving) {
+					[act.fade, act.hold, act.back, act.drawing].forEach((animation) => animation?.cancel());
+					acts.set(tab, {});
+					tab.toggleAttribute('data-heading', heading);
 					return;
 				}
-				// It fades out where it was and back in where it now belongs, rather than travelling between the two.
-				const there = `translate(${dx}px, ${dy}px)`;
-				/*
-				 * Then it is written out there, a letter at a time (draw.ts): the heading in the paint's
-				 * colour, the one going back beside her in white. They are the word's own letters, in
-				 * the colour they end in, so nothing changes as the last one is finished.
-				 */
-				// Already faded, or only part written: it has that much less to fade.
-				const out = was.opacity < 0.1 ? 0 : Math.round(170 * was.opacity);
-				/*
-				 * Between the two it is not seen at all for a few frames (GAP). In that gap it is moved
-				 * and covered for the pen, so nothing depends on those happening in the very frame it
-				 * comes back: a late one showed the whole word for an instant before it was written.
-				 */
-				const GAP = 48;
-				const [turn, lead] = [out + GAP / 2, out + GAP];
-				const drawing = drawOut(pull, lead, was.pen, GAP);
-				const whole = lead + (drawing?.length ?? 0);
-				const full = tab === chosen ? '100%' : '0%';
-				// A property of the page's own in each animation keeps it in step with the page, and so with the pen.
-				const page = { '--with-page': 0 };
-				acts.set(tab, [
-					...(drawing ? [drawing.animation] : []),
-					// It keeps the colour it had while it fades out: the paint is not seen arriving or leaving.
-					pull.animate(
-						{ '--pink-from': [was.paint[0], was.paint[0]], '--pink-to': [was.paint[1], was.paint[1]], '--ripple': ['0px', '0px'] },
-						{ duration: turn },
-					),
-					// One flat colour while it is written: the paint running between the names (travel) is not seen in it.
-					pull.animate(
-						{ '--pink-from': ['0%', '0%'], '--pink-to': [full, full], '--ripple': ['0px', '0px'] },
-						{ duration: whole - turn, delay: turn },
-					),
-					pull.animate(
-						[
-							{ opacity: was.opacity, ...page, offset: 0, easing: 'ease-in' },
-							{ opacity: 0, ...page, offset: out / whole, easing: 'step-end' },
-							{ opacity: 1, ...page, offset: lead / whole },
-							{ opacity: 1, ...page, offset: 1 },
-						],
-						{ duration: whole },
-					),
-					tab.animate(
-						[
-							{ transform: there, fontSize: was.size, ...page, offset: 0, easing: 'step-end' },
-							{ transform: 'translate(0, 0)', fontSize: size, ...page, offset: turn / whole },
-							{ transform: 'translate(0, 0)', fontSize: size, ...page, offset: 1 },
-						],
-						{ duration: whole },
-					),
-				]);
+				if (heading === standing) {
+					// Where it belongs, and not leaving: it stays, or goes on being written.
+					if (!act.fade) return;
+					// It was on its way out, and is wanted here after all: it comes back.
+					const seen = getComputedStyle(pull).opacity;
+					const [fade, hold] = [act.fade, act.hold];
+					act.fade = act.hold = undefined;
+					act.back = pull.animate({ opacity: [seen, 1] }, { duration: 180, easing: 'ease-out' });
+					flat(pull, '0%', heading ? '100%' : '0%', 520);
+					fade.cancel();
+					hold?.cancel();
+					act.drawing?.play();
+					return;
+				}
+				// Already on its way out, to go where it is now wanted.
+				if (act.fade) return;
+
+				const seen = parseFloat(getComputedStyle(pull).opacity);
+				// Part written, it stops there while it goes.
+				act.drawing?.pause();
+				act.hold = flat(pull, paint.get(tab)![0], paint.get(tab)![1], 1, 'forwards');
+				const fade = pull.animate({ opacity: [seen, 0] }, { duration: Math.max(1, Math.round(170 * seen)), easing: 'ease-in', fill: 'forwards' });
+				act.fade = fade;
+				act.back?.cancel();
+				act.back = undefined;
+				fade.finished.then(
+					() => {
+						// Chosen otherwise meanwhile, and brought back.
+						if (act.fade !== fade) return;
+						// Out of sight. All of this is one moment: moved, covered for the pen, and let be seen again.
+						const to = tab.ariaSelected === 'true';
+						tab.toggleAttribute('data-heading', to);
+						about.dispatchEvent(new Event('placed'));
+						act.drawing?.cancel();
+						const drawing = drawOut(pull);
+						act.drawing = drawing?.animation;
+						if (drawing) flat(pull, '0%', to ? '100%' : '0%', Math.max(drawing.length, 520));
+						act.hold?.cancel();
+						act.fade = act.hold = undefined;
+						fade.cancel();
+						drawing?.animation.finished.then(
+							() => act.drawing === drawing.animation && (act.drawing = undefined),
+							() => {},
+						);
+					},
+					() => {},
+				);
 			});
 		};
 		/** Where the text is below her rather than beside her, its top is brought into view. */
@@ -598,7 +579,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 			if (!stage?.isConnected) return;
 			const heading = beside();
 			// The heading holds still over its text, which fades out under it (the mask on .text, which needs to know how far the page has scrolled).
-			const above = (element: HTMLElement) => heading && element.ariaSelected === 'true';
+			const above = (element: HTMLElement) => heading && element.hasAttribute('data-heading');
 			text.style.setProperty('--scrolled', `${page.scrollTop}px`);
 			if (calm.matches) return layers.forEach(({ element }) => (element.style.translate = ''));
 			now.x += (aim.x - now.x) * 0.09;
@@ -621,6 +602,8 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 		const queue = () => (frame ||= requestAnimationFrame(lean));
 		// At once, not a frame later: the names are measured straight after a choice, and must be where they belong by then.
 		about.addEventListener('chosen', () => (cancelAnimationFrame(frame), lean()), { signal });
+		// And as a name takes its new place, unseen: it must not be found leaning when it is seen again.
+		about.addEventListener('placed', () => (cancelAnimationFrame(frame), lean()), { signal });
 		addEventListener(
 			'pointermove',
 			(event) => {
@@ -1151,7 +1134,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 			left: 4%;
 		}
 		/* The chosen name leaves her side and stands over its text, as the text's heading. */
-		.about:not([data-closed]) .word[aria-selected='true'] {
+		.about:not([data-closed]) .word[data-heading] {
 			top: clamp(1.25rem, 6svh, 3.5rem);
 			bottom: auto;
 			right: auto;
@@ -1165,7 +1148,7 @@ const place = /([A-Z][a-z]+(?: [A-Z][a-z]+)*, CA)/;
 		 * the other way to get off it, flashing by over where she had stood.
 		 */
 		@media (prefers-reduced-motion: no-preference) {
-			:global(html.page-shift:not(.burst)) .about:not([data-closed]) .word[aria-selected='true'] {
+			:global(html.page-shift:not(.burst)) .about:not([data-closed]) .word[data-heading] {
 				view-transition-name: shift-heading;
 				view-transition-class: shift;
 			}
