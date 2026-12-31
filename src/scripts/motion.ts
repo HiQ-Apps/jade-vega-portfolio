@@ -78,7 +78,7 @@ document.addEventListener('astro:before-swap', (event) => {
 // of the name and directory between the hero and the top bar.
 const isHome = (url: URL) => url.pathname.replace(/\/$/, '') === '';
 const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-let shift: { toHome: boolean; paused: boolean; done: Promise<unknown> } | undefined;
+let shift: { toHome: boolean; done: Promise<unknown> } | undefined;
 
 // Leaving home: drop the name's glow before the browser takes its picture of the page.
 document.addEventListener('astro:before-preparation', (event) => {
@@ -90,8 +90,6 @@ document.addEventListener('astro:before-swap', (event) => {
 		isHome(event.from) !== isHome(event.to)
 			? {
 					toHome: isHome(event.to),
-					// Left with the footage paused: its two bars travel to the bar before turning into the triangle.
-					paused: Boolean(document.querySelector('.hero[data-paused]')),
 					done: event.viewTransition.finished,
 				}
 			: undefined;
@@ -127,7 +125,7 @@ document.addEventListener('astro:before-preparation', (event) => {
 		);
 	if (isHome(event.from)) {
 		// Each part that has a picture of its own in the change must itself be faded, not what it sits in.
-		fade('.hero :is(video, .play, .play-arrow, .counter, .role, [data-shift])', { opacity: 0 });
+		fade('.hero :is(video, .counter, .role, [data-shift])', { opacity: 0 });
 		// The words alone: the red dot beside them stays, to become the paint dot.
 		fade('.hero .rec', { color: 'transparent', textShadow: 'none' });
 	} else fade('.frame, .bubbles, .lens, .contact-lens, .menu-toggle', { opacity: 0 });
@@ -172,19 +170,15 @@ const pathOf = (url: URL) => url.pathname.replace(/\/$/, '');
 const inner = (from: URL, to: URL) => !isHome(from) && !isHome(to) && pathOf(from) !== pathOf(to);
 // To and from the contact page the parts burst off and spring back by themselves (burst.ts): only the bar is this change's.
 const between = (from: URL, to: URL) => inner(from, to) && !bursting(from, to);
-const pageShift = (from: URL, to: URL, arrived = false) => {
+const pageShift = (from: URL, to: URL) => {
 	const root = document.documentElement;
 	root.classList.add('page-shift');
 	root.classList.toggle('burst', bursting(from, to));
-	// The link of the page being left: its mark turns back into a pause (Base.astro).
-	if (arrived) document.querySelector(`.site-header .directory a[href="${pathOf(from)}"]`)?.setAttribute('data-left', '');
-	// Only the new page plays its bar's marks turning into each other; the old one holds still.
-	root.classList.toggle('page-arrived', arrived);
 	root.classList.toggle('to-about', pathOf(to) === '/about');
 	root.classList.toggle('to-work', pathOf(to) === '/work');
 };
 const endPageShift = () =>
-	document.documentElement.classList.remove('page-shift', 'page-arrived', 'to-about', 'to-work', 'burst');
+	document.documentElement.classList.remove('page-shift', 'to-about', 'to-work', 'burst');
 
 /** The parts that move, by the names global.css gives them. In order of leaving. */
 const PARTS: [string, string][] = [
@@ -261,7 +255,7 @@ document.addEventListener('astro:before-preparation', (event) => {
 document.addEventListener('astro:before-swap', (event) => {
 	if (!inner(event.from, event.to)) return endPageShift();
 	if (bursting(event.from, event.to)) {
-		document.addEventListener('astro:after-swap', () => pageShift(event.from, event.to, true), { once: true });
+		document.addEventListener('astro:after-swap', () => pageShift(event.from, event.to), { once: true });
 		event.viewTransition.finished.finally(endPageShift);
 		return;
 	}
@@ -271,7 +265,7 @@ document.addEventListener('astro:before-swap', (event) => {
 	document.addEventListener(
 		'astro:after-swap',
 		() => {
-			pageShift(event.from, event.to, true);
+			pageShift(event.from, event.to);
 			arriving = measure();
 		},
 		{ once: true },
@@ -327,7 +321,7 @@ document.addEventListener('astro:before-swap', (event) => {
 
 document.addEventListener('astro:after-swap', () => {
 	const root = document.documentElement;
-	root.classList.remove('hero-shift', 'from-inside', 'flat-name', 'from-paused', 'calm-hero', 'left-first');
+	root.classList.remove('hero-shift', 'from-inside', 'flat-name', 'calm-hero', 'left-first');
 	stay();
 	if (!shift) return;
 	// With motion turned down, the name and links do not fly between the hero and the bar:
@@ -340,7 +334,6 @@ document.addEventListener('astro:after-swap', () => {
 	root.classList.add('hero-shift');
 	if (shift.toHome) root.classList.add('from-inside', 'flat-name');
 	// from-inside stays until the next navigation so the hero is not hidden again.
-	if (shift.paused) root.classList.add('from-paused');
 	if (leftFirst) root.classList.add('left-first');
-	shift.done.finally(() => root.classList.remove('hero-shift', 'flat-name', 'from-paused', 'left-first'));
+	shift.done.finally(() => root.classList.remove('hero-shift', 'flat-name', 'left-first'));
 });

@@ -3,8 +3,7 @@
  * the one clicked, as it does between the media on the work page and the parts of the about
  * page: one pool of colour seen through every link's letters, its front running ahead and the
  * back following, with ripples along both that settle as it fills the new link. The underline
- * slides and the play and pause marks turn into each other at the same moment (Base.astro has
- * the styles, under .nav-moving).
+ * slides at the same moment.
  *
  * All of it starts on the bar you clicked, without waiting for the next page: that can take
  * half a second, while the page's parts leave. When the next page's bar takes over, its own
@@ -60,10 +59,6 @@ function flow(from: string, to: string, elapsed: number): Animation[] {
 	return moves;
 }
 
-/** Marks the link being left, whose play mark turns back into a pause. */
-const leave = (path: string) =>
-	document.querySelectorAll('.site-header .directory a').forEach((link) => link.toggleAttribute('data-left', link.getAttribute('href') === path));
-
 // What the bar is showing a move between, and since when.
 let moved: { from: string; to: string; at: number; stood?: number } | null = null;
 let giveUp = 0;
@@ -75,15 +70,10 @@ document.addEventListener('astro:before-preparation', (event) => {
 	const next = linkTo(to);
 	if (!now || !next || now === next) return;
 	const from = now.getAttribute('href')!;
-	// Measured as the bar stands, then the bar is the next page's: the line slides and the marks turn.
+	// Measured as the bar stands, then the bar is the next page's: the line slides.
 	flow(from, to, 0);
 	now.removeAttribute('aria-current');
 	next.setAttribute('aria-current', 'page');
-	leave(from);
-	// Started afresh, if a second click came while the first was still playing.
-	root.classList.remove('nav-moving');
-	void root.offsetWidth;
-	root.classList.add('nav-moving');
 	// The line is the bar's own through this change, not a picture of it carried across (global.css).
 	root.classList.add('line-slides');
 	moved = { from, to, at: performance.now() };
@@ -92,10 +82,9 @@ document.addEventListener('astro:before-preparation', (event) => {
 	giveUp = window.setTimeout(() => {
 		if (!moved) return;
 		moved = null;
-		root.classList.remove('nav-moving', 'line-slides');
+		root.classList.remove('line-slides');
 		const here = linkTo(pathOf(new URL(location.href)));
 		document.querySelectorAll('.site-header .directory a').forEach((link) => {
-			link.removeAttribute('data-left');
 			if (link === here) link.setAttribute('aria-current', 'page');
 			else link.removeAttribute('aria-current');
 		});
@@ -123,17 +112,11 @@ document.addEventListener('astro:before-swap', (event) => {
 	 */
 	event.viewTransition.updateCallbackDone
 		.then(() => {
-			root.classList.remove('nav-moving');
 			if (pathOf(new URL(location.href)) !== was.to) return;
 			const elapsed = was.stood ?? performance.now() - was.at;
-			leave(was.from);
-			const marks = [...document.querySelectorAll('.site-header .directory .arrow, .site-header .directory .arrow *')].flatMap((part) =>
-				part.getAnimations(),
-			);
-			marks.forEach((animation) => (animation.currentTime = elapsed));
 			// Only the ones still under way wait. One that has already ended is left ended: paused and
-			// played again it would start over, and the mark would be seen to turn a second time.
-			const waiting = [...flow(was.from, was.to, elapsed), ...carryLine(was.from, was.to, elapsed), ...marks].filter((animation) => animation.playState !== 'finished');
+			// played again it would start over, and the move would be seen a second time.
+			const waiting = [...flow(was.from, was.to, elapsed), ...carryLine(was.from, was.to, elapsed)].filter((animation) => animation.playState !== 'finished');
 			waiting.forEach((animation) => animation.pause());
 			const carryOn = () => waiting.forEach((animation) => animation.playState === 'paused' && animation.play());
 			event.viewTransition.ready.then(carryOn, carryOn);

@@ -30,7 +30,7 @@ document.addEventListener('astro:after-swap', () => root.classList.remove('cut')
 const FADE = 160; // ms
 const HURRY = 8; // times as fast
 /** The bar's parts, which stay where they are when the page under them is cut. */
-const BAR = /^(site-header|wordmark|nav-|paint-dot|play-|chosen-line)/;
+const BAR = /^(site-header|wordmark|nav-|paint-dot|chosen-line)/;
 
 const changing = () =>
 	document.getAnimations().filter((a) => ((a.effect as KeyframeEffect | null)?.pseudoElement ?? '').startsWith('::view-transition'));

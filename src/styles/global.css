@@ -1,17 +1,13 @@
 @import '@fontsource/courier-prime/latin-400.css';
 @import '@fontsource/courier-prime/latin-400-italic.css';
 @import '@fontsource/courier-prime/latin-700.css';
-@import '@fontsource/pirata-one/latin-400.css';
-@import '@fontsource/cormorant-upright/latin-600.css';
 
-/*
- * Pirata One's capital V reads as a U, which turns her surname into "Uega". This
- * one-letter font replaces it. It is modified from Pirata One under the OFL.
- */
+/* The face Jade set her own site in: a blackletter drawn in pixels. */
 @font-face {
-	font-family: 'Jade Initial';
-	src: url('../assets/fonts/jade-initial.woff2') format('woff2');
-	unicode-range: U+56;
+	font-family: 'Alagard';
+	src:
+		url('../assets/fonts/alagard.woff2') format('woff2'),
+		url('../assets/fonts/alagard.ttf') format('truetype');
 	font-display: swap;
 }
 
@@ -40,8 +36,7 @@
 	--placeholder: #171117;
 	--rule: rgb(244 131 224 / 0.35);
 
-	/* On trial: a dreamlike upright italic in place of the blackletter ('Jade Initial', 'Pirata One'). */
-	--display: 'Cormorant Upright', 'Courier Prime', serif;
+	--display: 'Alagard', 'Courier Prime', serif;
 	/* A typewriter face, after the typed pages in her artist books. */
 	--body: 'Courier Prime', 'Courier New', monospace;
 
@@ -158,7 +153,7 @@ html {
  * between the hero and the top bar: everything rises into the bar, and drops back
  * out of it going home. motion.ts adds .hero-shift for the length of that move.
  */
-/* On the words alone, without padding or the arrow: both ends must have the same proportions,
+/* On the words alone, without padding: both ends must have the same proportions,
    or the swap from one to the other shows as a jump in size. */
 [data-shift='work'] {
 	view-transition-name: nav-work;
@@ -187,10 +182,6 @@ html {
 ::view-transition-group(nav-about),
 ::view-transition-group(nav-contact) {
 	z-index: 2;
-}
-
-::view-transition-group(play-arrow) {
-	z-index: 3;
 }
 
 /* Every piece shares one easing; the rules below only set when each starts. */
@@ -272,44 +263,6 @@ html.hero-shift::view-transition-new(site-header) {
 }
 
 /*
- * The play triangle turns pink as the footage fades, then runs along the top to its
- * link's place. It gets there first: the links come up from below after it, so it
- * never passes over one, and it has left the corner before the name arrives.
- */
-html.hero-shift::view-transition-old(play-arrow),
-html.hero-shift::view-transition-new(play-arrow) {
-	animation-duration: 0.4s !important;
-	animation-delay: 0s !important;
-	animation-timing-function: ease-in-out !important;
-	animation-fill-mode: both !important;
-}
-html.hero-shift::view-transition-group(play-arrow) {
-	animation-duration: 0.6s;
-	animation-delay: 0.3s;
-	animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
-}
-/*
- * Left paused: the two bars make the trip to the bar's own pause, on the other page's link,
- * settling into it as they land. Then the triangle fades in beside the page that opened.
- */
-html.hero-shift.from-paused::view-transition-old(play-arrow),
-html.hero-shift.from-paused::view-transition-new(play-arrow) {
-	animation-duration: 0.2s !important;
-	animation-delay: 0.7s !important;
-}
-::view-transition-group(play-mark) {
-	z-index: 3;
-}
-html.hero-shift.from-paused::view-transition-new(play-mark) {
-	animation: mark-in 0.35s 0.9s ease-out both !important;
-}
-@keyframes mark-in {
-	from {
-		opacity: 0;
-	}
-}
-
-/*
  * Returning home is the same three beats backwards:
  * 1. the page content fades out, leaving black;
  * 2. the links, then the name, drop to their hero positions (the
@@ -362,24 +315,10 @@ html.hero-shift.from-inside::view-transition-new(site-header) {
 	animation-delay: 0.5s !important;
 }
 
-/* The triangle runs back once the links have dropped clear, and turns white as the footage returns. */
-html.hero-shift.from-inside::view-transition-old(play-arrow),
-html.hero-shift.from-inside::view-transition-new(play-arrow) {
-	animation-duration: 0.45s !important;
-	animation-delay: 1.3s !important;
-	animation-timing-function: ease-in-out !important;
-	animation-fill-mode: both !important;
-}
-html.hero-shift.from-inside::view-transition-group(play-arrow) {
-	animation-duration: 0.6s;
-	animation-delay: 0.85s;
-	animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
-}
-
 /*
  * The readout's red recording dot and the bar's paint colour picker are one dot. Leaving home
  * it takes on the paint colour as the footage fades, then rises to its place beside the
- * links, ahead of them, as the triangle does; coming home it drops back and turns red again
+ * links, ahead of them; coming home it drops back and turns red again
  * as the footage returns.
  */
 ::view-transition-group(paint-dot) {
@@ -423,7 +362,6 @@ html.hero-shift.from-inside::view-transition-group(paint-dot) {
 	html.hero-shift.from-inside::view-transition-new(site-header) {
 		animation-delay: 0.15s !important;
 	}
-	html.hero-shift.from-inside::view-transition-group(play-arrow),
 	html.hero-shift.from-inside::view-transition-group(paint-dot) {
 		animation-delay: 0.5s;
 	}
@@ -435,8 +373,6 @@ html.hero-shift.from-inside::view-transition-group(paint-dot) {
 	html.hero-shift.from-inside::view-transition-new(nav-about),
 	html.hero-shift.from-inside::view-transition-old(nav-contact),
 	html.hero-shift.from-inside::view-transition-new(nav-contact),
-	html.hero-shift.from-inside::view-transition-old(play-arrow),
-	html.hero-shift.from-inside::view-transition-new(play-arrow),
 	html.hero-shift.from-inside::view-transition-old(paint-dot),
 	html.hero-shift.from-inside::view-transition-new(paint-dot) {
 		animation-delay: 0.95s !important;
@@ -469,8 +405,7 @@ html.hero-shift.from-inside::view-transition-group(paint-dot) {
 	html.hero-shift.left-first.from-inside::view-transition-new(site-header) {
 		animation-delay: 0s !important;
 	}
-	html.hero-shift.left-first.from-inside::view-transition-group(paint-dot),
-	html.hero-shift.left-first.from-inside::view-transition-group(play-arrow) {
+	html.hero-shift.left-first.from-inside::view-transition-group(paint-dot) {
 		animation-delay: 0.25s;
 	}
 	html.hero-shift.left-first.from-inside::view-transition-old(root),
@@ -481,8 +416,6 @@ html.hero-shift.from-inside::view-transition-group(paint-dot) {
 	html.hero-shift.left-first.from-inside::view-transition-new(nav-about),
 	html.hero-shift.left-first.from-inside::view-transition-old(nav-contact),
 	html.hero-shift.left-first.from-inside::view-transition-new(nav-contact),
-	html.hero-shift.left-first.from-inside::view-transition-old(play-arrow),
-	html.hero-shift.left-first.from-inside::view-transition-new(play-arrow),
 	html.hero-shift.left-first.from-inside::view-transition-old(paint-dot),
 	html.hero-shift.left-first.from-inside::view-transition-new(paint-dot) {
 		animation-delay: 0.7s !important;
